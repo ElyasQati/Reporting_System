@@ -2,7 +2,7 @@ import { publicUser, workspaceOwner } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { api, ApiError } from "@/lib/http";
 import { workspaceCollections, initialSettings } from "@/lib/workspace";
-import { calendarParts, closedWeeks, dateKey, monthBounds } from "@/lib/dates";
+import { calendarParts, closedWeeks, dateKey, decodeDateRanges, monthBounds } from "@/lib/dates";
 export const GET = api(async (request, user) => {
   const ownerId = workspaceOwner(user);
   const c = await workspaceCollections(ownerId);
@@ -18,7 +18,9 @@ export const GET = api(async (request, user) => {
     `${today.year}-${String(today.month).padStart(2, "0")}`;
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))
     throw new ApiError("INVALID_PERIOD");
-  const { from, to } = monthBounds(period, calendar);
+  const selection = request.nextUrl.searchParams.get("ranges");
+  const ranges = selection === null ? [monthBounds(period, calendar)] : decodeDateRanges(selection);
+  if (!ranges) throw new ApiError("INVALID_PERIOD");
   const [classes, people, curricula, reports, legacyCount] = await Promise.all([
     c.classes.find().sort({ number: 1 }).toArray(),
     c.people.find().sort({ name: 1 }).toArray(),
@@ -26,7 +28,7 @@ export const GET = api(async (request, user) => {
     c.reports
       .find({
         $or: [
-          { reportDate: { $gte: from, $lt: to } },
+          ...ranges.map(({ from, to }) => ({ reportDate: { $gte: from, $lt: to } })),
           { weekStart: { $gte: closedWeeks(settings)[0] } },
           { reportDate: null },
         ],
@@ -46,6 +48,7 @@ export const GET = api(async (request, user) => {
       reports,
       settings,
       period,
+      ...(selection !== null && { ranges }),
       legacyCount,
       user: publicUser(user),
     },

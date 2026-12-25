@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { en, fa } from "./i18n";
 import { defaultSettings } from "./dates";
 import { ApiError } from "./errors";
+import { hasPersonRole } from "./people";
 import type { Locale, Settings, Workspace } from "./types";
 
 export const XLSX_CONTENT_TYPE =
@@ -221,12 +222,12 @@ export function buildBackupWorkbook(data: BackupSnapshot, locale: Locale) {
       ],
       [
         t.teachers,
-        data.people.filter((p) => p.kind === "teacher").length,
+        data.people.filter((p) => hasPersonRole(p, "teacher")).length,
         null,
       ],
       [
         t.supervisors,
-        data.people.filter((p) => p.kind === "supervisor").length,
+        data.people.filter((p) => hasPersonRole(p, "supervisor")).length,
         null,
       ],
       [t.curricula, data.curricula.length, null],
@@ -316,9 +317,10 @@ export function buildBackupWorkbook(data: BackupSnapshot, locale: Locale) {
         col(t.ownTeacherName, 30),
         col(t.ownSupervisorName, 30),
         col(t.studyDuration, 22),
+        col(t.alsoSupervisor, 32),
       ],
       data.people
-        .filter((p) => p.kind === kind)
+        .filter((p) => hasPersonRole(p, kind))
         .map((p) => [
           p.name,
           p.phone,
@@ -332,6 +334,7 @@ export function buildBackupWorkbook(data: BackupSnapshot, locale: Locale) {
           p.ownTeacherName ?? null,
           p.ownSupervisorName ?? null,
           p.studyDuration ?? null,
+          p.alsoSupervisor ? t.alsoSupervisor : null,
         ]),
     );
   }

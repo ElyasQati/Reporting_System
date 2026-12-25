@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { attendance, rankPeople, summarize } from "../src/lib/analytics";
+import { attendance, rankPeople, reportCoverage, summarize } from "../src/lib/analytics";
 import { defaultSettings } from "../src/lib/dates";
+import { hasPersonRole } from "../src/lib/people";
 import type { Person, Report, SchoolClass } from "../src/lib/types";
 const base = {
   _id: "",
@@ -124,5 +125,31 @@ describe("Attendance and supervisor scoring", () => {
     );
     expect(rows.find((r) => r.person._id === "A")?.expected).toBe(2);
     expect(rows.find((r) => r.person._id === "B")?.expected).toBe(0);
+  });
+  it("evaluates a dual-role teacher using the assignments for the requested directory", () => {
+    const teacher: Person = { ...person("t"), kind: "teacher", alsoSupervisor: true };
+    const teachingOnly = schoolClass("another-supervisor", "A");
+    const bothRoles = schoolClass("both-roles", "t");
+    const reports = [
+      report("r1", teachingOnly._id, "A", "2026-10-16"),
+      report("r2", bothRoles._id, "t", "2026-10-16"),
+    ];
+    const classes = [teachingOnly, bothRoles];
+    const now = new Date("2026-10-30T12:00:00Z");
+    const weeks = ["2026-10-16"];
+    expect(hasPersonRole(teacher, "teacher")).toBe(true);
+    expect(hasPersonRole(teacher, "supervisor")).toBe(true);
+    expect(hasPersonRole({ ...teacher, alsoSupervisor: undefined }, "supervisor")).toBe(false);
+    expect(rankPeople([teacher], classes, reports, defaultSettings, now, { weeks })[0]).toMatchObject({
+      classes: 2, expected: 2, reports: 2,
+    });
+    expect(rankPeople([teacher], classes, reports, defaultSettings, now, { weeks, role: "supervisor" })[0]).toMatchObject({
+      classes: 1, expected: 1, reports: 1,
+    });
+    expect(reportCoverage(classes, reports, [
+      { from: "2026-10-16", to: "2026-10-18" },
+      { from: "2026-10-20", to: "2026-10-23" },
+      { from: "2027-01-01", to: "2027-01-08" },
+    ], "2026-10-30", 5)).toEqual({ submitted: 2, expected: 2 });
   });
 });

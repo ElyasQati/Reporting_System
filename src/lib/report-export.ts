@@ -1,11 +1,11 @@
 import ExcelJS from "exceljs";
 import { displayDate, num } from "./client";
-import { monthBounds } from "./dates";
+import { monthBounds, shiftDate } from "./dates";
 import { en, fa } from "./i18n";
 import type { Locale, Report, Workspace } from "./types";
 
 interface ReportExportOptions {
-  data: Pick<Workspace, "curricula" | "settings" | "period">;
+  data: Pick<Workspace, "curricula" | "settings" | "period" | "ranges">;
   reports: Report[];
   locale: Locale;
   archived?: boolean;
@@ -102,15 +102,25 @@ export function buildReportWorkbook({
   heading(3, data.settings.organization, 26);
   const undated =
     reports.length > 0 && reports.every((report) => !report.reportDate);
-  const period = displayDate(
-    monthBounds(data.period, rtl ? "persian" : "gregory").from,
-    locale,
-    { year: "numeric", month: "long", day: undefined },
-  );
+  const periodLabels = data.ranges?.slice(0, 3).map(({ from, to }) => {
+    const end = shiftDate(to, -1);
+    return end === from
+      ? displayDate(from, locale)
+      : `${displayDate(from, locale)} – ${displayDate(end, locale)}`;
+  }) ?? [];
+  const additionalRanges = (data.ranges?.length ?? 0) - periodLabels.length;
+  if (additionalRanges) periodLabels.push(`+${num(additionalRanges, locale)}`);
+  const period = periodLabels.length
+    ? periodLabels.join(" · ")
+    : displayDate(monthBounds(data.period, rtl ? "persian" : "gregory").from, locale, {
+        year: "numeric",
+        month: "long",
+        day: undefined,
+      });
   heading(
     4,
     `${archived ? text.archive : undated ? text.legacy : `${text.period}: ${period}`} · ${text.reportCount}: ${num(reports.length, locale)}`,
-    26,
+    Math.max(26, Math.ceil(period.length / 110) * 17 + 8),
   );
   const filterText = filters.join(" · ");
   const filterLine = heading(
@@ -259,7 +269,8 @@ export async function downloadReportWorkbook(options: ReportExportOptions) {
   );
   const link = document.createElement("a");
   link.href = url;
-  link.download = `reports-${options.archived ? "archive-" : ""}${options.data.period}-${options.locale}.xlsx`;
+  const period = options.data.ranges?.[0]?.from ?? options.data.period;
+  link.download = `reports-${options.archived ? "archive-" : ""}${period}-${options.locale}.xlsx`;
   document.body.append(link);
   link.click();
   link.remove();

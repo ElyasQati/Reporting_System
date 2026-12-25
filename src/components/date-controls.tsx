@@ -1,5 +1,5 @@
 "use client";
-import { calendarDate, calendarParts, dateKey, monthBounds } from "@/lib/dates";
+import { calendarDate, calendarParts, dateKey, minimumReportYear, monthBounds } from "@/lib/dates";
 import { useI18n } from "./providers";
 import { num } from "@/lib/client";
 import { Field } from "./ui";
@@ -43,9 +43,10 @@ export function PeriodPicker({
 }) {
   const { locale, t } = useI18n();
   const [year, month] = period.split("-").map(Number);
+  const calendar = locale === "fa" ? "persian" : "gregory";
   const current = calendarParts(
     dateKey(new Date()),
-    locale === "fa" ? "persian" : "gregory",
+    calendar,
   ).year;
   return (
     <div className="period-picker" role="group" aria-label={t("period")}>
@@ -67,7 +68,7 @@ export function PeriodPicker({
           onChange(`${e.target.value}-${String(month).padStart(2, "0")}`)
         }
       >
-        {Array.from({ length: 30 }, (_, i) => current + 1 - i).map((y) => (
+        {Array.from({ length: current + 2 - minimumReportYear(calendar) }, (_, i) => current + 1 - i).map((y) => (
           <option value={y} key={y}>
             {num(y, locale).replaceAll(",", "").replaceAll("٬", "")}
           </option>

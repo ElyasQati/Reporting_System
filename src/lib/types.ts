@@ -1,3 +1,5 @@
+import type { DateRange } from "./dates";
+
 export type Locale = "fa" | "en";
 export type Role = "admin" | "supervisor" | "monitor" | "member" | "viewer";
 export interface Base {
@@ -9,6 +11,7 @@ export interface Base {
 }
 export interface Person extends Base {
   kind: "teacher" | "supervisor";
+  alsoSupervisor?: boolean;
   name: string;
   phone: string;
   email: string;
@@ -124,6 +127,7 @@ export interface Workspace {
     isSystemAdmin?: boolean;
   };
   period: string;
+  ranges?: DateRange[];
   legacyCount: number;
 }
 export interface Invitation {

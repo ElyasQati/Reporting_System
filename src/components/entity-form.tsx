@@ -9,6 +9,7 @@ import {
 } from "@/lib/validation";
 import { dateKey } from "@/lib/dates";
 import { errorText } from "@/lib/i18n";
+import { hasPersonRole } from "@/lib/people";
 import { num, request, RequestError } from "@/lib/client";
 import type {
   Curriculum,
@@ -59,6 +60,7 @@ export function EntityForm({
       (record ? "" : dateKey(new Date(), data.settings.timezone)),
     studentCount: old.studentCount ?? 0,
     kind: old.kind ?? kind ?? "teacher",
+    alsoSupervisor: old.alsoSupervisor,
     phone: old.phone ?? "",
     email: old.email ?? "",
     active: old.active ?? true,
@@ -171,6 +173,7 @@ export function EntityForm({
   const personSelect = (key: "teacherId" | "supervisorId") => (
     <select
       required
+      aria-label={t(key === "teacherId" ? "teacher" : "supervisor")}
       value={form[key]}
       aria-invalid={invalid.includes(key)}
       onChange={(e) => update(key, e.target.value)}
@@ -179,7 +182,7 @@ export function EntityForm({
       {data.people
         .filter(
           (p) =>
-            p.kind === (key === "teacherId" ? "teacher" : "supervisor") &&
+            hasPersonRole(p, key === "teacherId" ? "teacher" : "supervisor") &&
             p.active &&
             !p.archivedAt,
         )
@@ -243,6 +246,16 @@ export function EntityForm({
               <Field label={t("studyDuration")}>
                 {text("studyDuration")}
               </Field>
+              {form.kind === "teacher" && (
+                <label className="checkbox-label form-full">
+                  <input
+                    type="checkbox"
+                    checked={form.alsoSupervisor ?? false}
+                    onChange={(e) => update("alsoSupervisor", e.target.checked)}
+                  />
+                  {t("alsoSupervisor")}
+                </label>
+              )}
             </>
           )}
           {entity === "classes" && (

@@ -573,6 +573,48 @@ input[type="checkbox"] {
   height: 16px;
   accent-color: var(--accent);
 }
+.checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 13px;
+}
+.checkbox-label input {
+  flex: none;
+  padding: 0;
+  margin: 0;
+}
+.period-selection {
+  padding: 16px 24px 24px;
+}
+.period-year + .period-year {
+  border-top: 1px solid var(--border);
+}
+.period-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+.period-months {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 8px;
+  padding-block-end: 12px;
+  align-items: start;
+}
+.period-month {
+  padding-inline: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.period-weeks {
+  display: grid;
+  border-top: 1px solid var(--border);
+  padding-block: 4px;
+}
 textarea {
   resize: vertical;
 }

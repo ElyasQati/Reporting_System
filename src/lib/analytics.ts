@@ -1,4 +1,6 @@
-import { closedWeeks, dateKey, deadline, shiftDate } from "./dates";
+import {
+  closedWeeks, dateKey, deadline, inDateRanges, shiftDate, weekStart, type DateRange,
+} from "./dates";
 import type {
   Person,
   PersonStats,
@@ -25,14 +27,47 @@ export function summarize(reports: Report[], classes: SchoolClass[]) {
     attendance: seats ? (present / seats) * 100 : null,
   };
 }
+export function reportCoverage(
+  classes: SchoolClass[],
+  reports: Report[],
+  ranges: DateRange[],
+  today: string,
+  firstDay: number,
+) {
+  const weekEnds = new Map<string, string>();
+  for (const { from, to } of ranges) {
+    const lastDate = shiftDate(to, -1);
+    const end = lastDate < today ? lastDate : today;
+    if (from > end) continue;
+    for (let week = weekStart(from, firstDay); week <= end; week = shiftDate(week, 7)) {
+      const weekEnd = shiftDate(week, 6);
+      const lastSelectedDay = weekEnd < end ? weekEnd : end;
+      if ((weekEnds.get(week) ?? "") < lastSelectedDay) weekEnds.set(week, lastSelectedDay);
+    }
+  }
+  const staffClasses = new Map(classes.filter((c) => !c.archivedAt && c.startedOn).map((c) => [c._id, c.startedOn!]));
+  let expected = 0;
+  for (const end of weekEnds.values())
+    for (const start of staffClasses.values())
+      if (start <= end) expected++;
+  const submitted = new Set(
+    reports.filter((r) => {
+      const start = staffClasses.get(r.classId);
+      const end = r.weekStart && weekEnds.get(r.weekStart);
+      return !r.archivedAt && start && end && start <= end && inDateRanges(r.reportDate, ranges);
+    }).map((r) => `${r.classId}|${r.weekStart}`),
+  ).size;
+  return { expected, submitted };
+}
 export function rankPeople(
   people: Person[],
   classes: SchoolClass[],
   reports: Report[],
   settings: Settings,
   now = new Date(),
+  options: { role?: Person["kind"]; weeks?: string[] } = {},
 ): PersonStats[] {
-  const weeks = closedWeeks(settings, now);
+  const weeks = options.weeks ?? closedWeeks(settings, now);
   const snapshots = new Map(
     reports
       .filter((r) => !r.archivedAt && r.weekStart)
@@ -88,7 +123,7 @@ export function rankPeople(
   }
   return people
     .map((person) => {
-      const ownerKey = `${person.kind}|${person._id}`;
+      const ownerKey = `${options.role ?? person.kind}|${person._id}`;
       const ownClasses = currentClasses.get(ownerKey) ?? [];
       // Historical report ownership comes from the immutable report snapshot.
       const ownReports = reportsByOwner.get(ownerKey) ?? [];

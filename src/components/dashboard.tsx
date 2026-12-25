@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
-import { attendance, rankPeople, summarize } from "@/lib/analytics";
+import { attendance, rankPeople, reportCoverage, summarize } from "@/lib/analytics";
+import { hasPersonRole } from "@/lib/people";
 import {
   dateKey,
   deadline,
-  monthBounds,
-  shiftDate,
+  rangeWeeks,
   weekStart,
+  type DateRange,
 } from "@/lib/dates";
 import { displayDate, num } from "@/lib/client";
 import type { Report, Workspace } from "@/lib/types";
@@ -57,21 +58,24 @@ export function Metrics({
 export function Dashboard({
   data,
   reports,
+  ranges,
   open,
 }: {
   data: Workspace;
   reports: Report[];
+  ranges: DateRange[];
   open: (editor: Editor) => void;
 }) {
   const { t, locale } = useI18n();
   const activeClasses = data.classes.filter((c) => !c.archivedAt);
   const now = new Date();
+  const today = dateKey(now, data.settings.timezone);
   const current = weekStart(
-    dateKey(now, data.settings.timezone),
+    today,
     data.settings.weekStartsOn,
   );
   const eligible = activeClasses.filter(
-    (c) => c.startedOn && c.startedOn <= dateKey(now, data.settings.timezone),
+    (c) => c.startedOn && c.startedOn <= today,
   );
   const currentReports = data.reports.filter(
     (r) =>
@@ -79,31 +83,30 @@ export function Dashboard({
       r.weekStart === current &&
       eligible.some((c) => c._id === r.classId),
   );
-  const received = new Set(currentReports.map((r) => r.classId)).size;
   const pending = eligible.filter(
     (c) => !currentReports.some((r) => r.classId === c._id),
   );
-  const bounds = monthBounds(
-    data.period,
-    locale === "fa" ? "persian" : "gregory",
-  );
-  const points: { week: string; attendance: number | null }[] = [];
-  for (
-    let week = weekStart(bounds.from, data.settings.weekStartsOn);
-    week < bounds.to;
-    week = shiftDate(week, 7)
-  ) {
-    if (deadline(week, data.settings) < now)
-      points.push({
-        week,
-        attendance: attendance(reports.filter((r) => r.weekStart === week)),
-      });
+  const weeks = rangeWeeks(ranges, data.settings.weekStartsOn);
+  const reportsByWeek = new Map<string, Report[]>();
+  for (const report of reports) {
+    if (!report.weekStart) continue;
+    const entries = reportsByWeek.get(report.weekStart);
+    if (entries) entries.push(report);
+    else reportsByWeek.set(report.weekStart, [report]);
   }
+  const points = weeks.map((week) => ({
+    week,
+    attendance: attendance(reportsByWeek.get(week) ?? []),
+  }));
+  const coverage = reportCoverage(activeClasses, reports, ranges, today, data.settings.weekStartsOn);
+  const includesCurrent = weeks.includes(current);
   const ranking = rankPeople(
-    data.people.filter((p) => p.kind === "supervisor" && !p.archivedAt),
+    data.people.filter((p) => hasPersonRole(p, "supervisor") && !p.archivedAt),
     data.classes,
-    data.reports,
+    reports,
     data.settings,
+    now,
+    { role: "supervisor", weeks: weeks.filter((week) => deadline(week, data.settings) < now) },
   );
   const due = deadline(current, data.settings);
   return (
@@ -125,42 +128,42 @@ export function Dashboard({
         </section>
         <section className="panel coverage-panel">
           <div className="section-heading">
-            <h2>{t("reportStatus")}</h2>
+            <h2>{t("selectedPeriodReports")}</h2>
             <Pill
               tone={
-                !eligible.length
+                !coverage.expected
                   ? "neutral"
-                  : pending.length
+                  : coverage.submitted < coverage.expected
                     ? "warning"
                     : "positive"
               }
             >
               {t(
-                !eligible.length
+                !coverage.expected
                   ? "noClassesStatus"
-                  : pending.length
+                  : coverage.submitted < coverage.expected
                     ? "pending"
                     : "received",
               )}
             </Pill>
           </div>
           <div className="coverage-value">
-            {num(received, locale)}
-            <span> / {num(eligible.length, locale)}</span>
+            {num(coverage.submitted, locale)}
+            <span> / {num(coverage.expected, locale)}</span>
           </div>
           <p className="coverage-period">
-            {displayDate(current, locale)} —{" "}
-            {displayDate(shiftDate(current, 6), locale)}
+            {num(weeks.length, locale)} {t("selectedWeeks")}
           </p>
           <div className="progress-track">
             <span
               style={{
-                width: `${eligible.length ? (received / eligible.length) * 100 : 0}%`,
+                width: `${coverage.expected ? (coverage.submitted / coverage.expected) * 100 : 0}%`,
               }}
             />
           </div>
+          {includesCurrent && <>
           <div className="key-value">
-            <span>{t("due")}</span>
+            <span>{t("currentWeek")} · {t("due")}</span>
             <strong>
               {new Intl.DateTimeFormat(
                 locale === "fa" ? "fa-AF-u-ca-persian" : "en-US",
@@ -194,6 +197,7 @@ export function Dashboard({
               <span>{t("addReport")} →</span>
             </button>
           ))}
+          </>}
         </section>
         <section className="panel recent-panel">
           <div className="section-heading">

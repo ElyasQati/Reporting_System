@@ -10,6 +10,7 @@ import {
   settingsSchema,
 } from "@/lib/validation";
 import { validDate, weekStart } from "@/lib/dates";
+import { hasPersonRole } from "@/lib/people";
 import {
   BACKUP_MAX_BYTES,
   readBackupWorkbook,
@@ -126,12 +127,16 @@ export const POST = api(async (request, user) => {
   const classes = new Map(data.classes.map((p) => [p._id, p]));
   const curricula = new Map(data.curricula.map((p) => [p._id, p]));
   if (
-    data.classes.some(
-      (row) =>
-        people.get(row.teacherId)?.kind !== "teacher" ||
-        people.get(row.supervisorId)?.kind !== "supervisor" ||
-        (row.endTime && row.startTime && row.endTime <= row.startTime),
-    )
+    data.people.some((p) => p.kind !== "teacher" && p.alsoSupervisor) ||
+    data.classes.some((row) => {
+      const teacher = people.get(row.teacherId);
+      const supervisor = people.get(row.supervisorId);
+      return (
+        !teacher || !hasPersonRole(teacher, "teacher") ||
+        !supervisor || !hasPersonRole(supervisor, "supervisor") ||
+        (row.endTime && row.startTime && row.endTime <= row.startTime)
+      );
+    })
   )
     throw new ApiError("INVALID_BACKUP");
   if (data.curricula.some((row) => !curriculumSchema.safeParse(row).success))

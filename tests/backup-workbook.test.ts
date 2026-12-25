@@ -110,6 +110,21 @@ describe("Excel workspace backups", () => {
     expect(snapshot).toEqual(original);
   });
 
+  it("shows a dual-role teacher in both sheets and keeps one person in the restore data", async () => {
+    const data = structuredClone(snapshot);
+    data.people[0].alsoSupervisor = true;
+    const workbook = buildBackupWorkbook(data, "fa");
+    expect(workbook.getWorksheet("اساتید")!.getCell("O7").value).toBe(
+      "این استاد نگران هم است",
+    );
+    const supervisors = workbook.getWorksheet("نگران‌های صنف")!;
+    expect(supervisors.getCell("A7").value).toBe(data.people[0].name);
+    const restored = await readBackupWorkbook(
+      Buffer.from(await workbook.xlsx.writeBuffer()),
+    );
+    expect(restored).toEqual(data);
+  });
+
   it("keeps readable typed tables, literal strings, borders and Persian layout after serialization", async () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(

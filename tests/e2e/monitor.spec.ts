@@ -276,9 +276,12 @@ test("monitor codes share only the issuing supervisor's workspace and never allo
     ).toBe(403);
 
     await page.goto("/en/reports");
-    await page
-      .getByLabel("Year", { exact: true })
-      .selectOption(String(parts.year - 1));
+    const periodButton = page.getByRole("button", { name: /^Reporting period/ });
+    await periodButton.click();
+    const periodDialog = page.getByRole("dialog");
+    await periodDialog.getByRole("button", { name: "Clear selection" }).click();
+    await periodDialog.getByRole("checkbox", { name: String(parts.year - 1), exact: true }).check();
+    await periodDialog.getByRole("button", { name: "Apply selection" }).click();
     await expect(
       page.getByText("No reports have been recorded for this period.", {
         exact: true,
@@ -287,9 +290,10 @@ test("monitor codes share only the issuing supervisor's workspace and never allo
     await expect(
       page.getByRole("button", { name: "Add report", exact: true }),
     ).toHaveCount(0);
-    await page
-      .getByLabel("Year", { exact: true })
-      .selectOption(String(parts.year));
+    await periodButton.click();
+    await periodDialog.getByRole("button", { name: "Clear selection" }).click();
+    await periodDialog.getByRole("checkbox", { name: String(parts.year), exact: true }).check();
+    await periodDialog.getByRole("button", { name: "Apply selection" }).click();
     await expect(page.getByText(report.lesson, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Details", exact: true }).click();
     await expect(page.getByRole("dialog")).toContainText("شناخت حروف");

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { displayDate, displayTime, num } from "@/lib/client";
 import { attendance, rankPeople } from "@/lib/analytics";
 import { deadline } from "@/lib/dates";
+import { hasPersonRole } from "@/lib/people";
 import type { Curriculum, PersonStats, Report, Workspace } from "@/lib/types";
 import { useI18n } from "./providers";
 import { Button, Empty, IconButton, Modal, Pill } from "./ui";
@@ -163,7 +164,7 @@ export function ClassesView({
             {t("teacher")}: {t("all")}
           </option>
           {data.people
-            .filter((p) => p.kind === "teacher")
+            .filter((p) => hasPersonRole(p, "teacher"))
             .map((p) => (
               <option key={p._id} value={p._id}>
                 {p.name}
@@ -182,7 +183,7 @@ export function ClassesView({
             {t("supervisor")}: {t("all")}
           </option>
           {data.people
-            .filter((p) => p.kind === "supervisor")
+            .filter((p) => hasPersonRole(p, "supervisor"))
             .map((p) => (
               <option key={p._id} value={p._id}>
                 {p.name}
@@ -600,12 +601,16 @@ export function PeopleView({
   const { t, locale } = useI18n();
   const [detail, setDetail] = useState<PersonStats | null>(null);
   const [provinceFilter, setProvinceFilter] = useState("");
+  const [onlySupervisors, setOnlySupervisors] = useState(false);
   const provinceQuery =
     kind === "teacher" ? normalizeProvince(provinceFilter) : "";
   const rows = rankPeople(
     data.people.filter(
       (p) =>
-        p.kind === kind &&
+        hasPersonRole(p, kind) &&
+        (kind !== "teacher" ||
+          !onlySupervisors ||
+          hasPersonRole(p, "supervisor")) &&
         !p.archivedAt &&
         p.name.toLowerCase().includes(query.toLowerCase()) &&
         (!provinceQuery ||
@@ -614,6 +619,8 @@ export function PeopleView({
     data.classes,
     data.reports,
     data.settings,
+    undefined,
+    { role: kind },
   );
   return (
     <>
@@ -629,6 +636,14 @@ export function PeopleView({
               onChange={(event) => setProvinceFilter(event.target.value)}
             />
           </div>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={onlySupervisors}
+              onChange={(event) => setOnlySupervisors(event.target.checked)}
+            />
+            {t("onlyTeacherSupervisors")}
+          </label>
         </div>
       )}
       <div className="directory-summary">
@@ -684,6 +699,9 @@ export function PeopleView({
                       </span>
                       <div>
                         <strong>{r.person.name}</strong>
+                        {r.person.alsoSupervisor && kind === "teacher" && (
+                          <Pill>{t("supervisor")}</Pill>
+                        )}
                         <small>
                           {r.person.phone ||
                             r.person.email ||

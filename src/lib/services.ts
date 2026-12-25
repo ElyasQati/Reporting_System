@@ -9,6 +9,7 @@ import {
 } from "./validation";
 import { dateKey, weekStart } from "./dates";
 import type { Base, SchoolClass } from "./types";
+import { hasPersonRole } from "./people";
 export function base(): Base {
   const now = new Date().toISOString();
   return {
@@ -20,6 +21,28 @@ export function base(): Base {
 }
 export const entities = ["classes", "people", "curricula", "reports"] as const;
 export type Entity = (typeof entities)[number];
+async function validateClassStaff(
+  c: Awaited<ReturnType<typeof workspaceCollections>>,
+  teacherId: string,
+  supervisorId: string,
+) {
+  const active = await c.people
+    .find({
+      _id: { $in: [...new Set([teacherId, supervisorId])] },
+      active: true,
+      archivedAt: null,
+    })
+    .toArray();
+  const teacher = active.find((p) => p._id === teacherId);
+  const supervisor = active.find((p) => p._id === supervisorId);
+  if (
+    !teacher ||
+    !hasPersonRole(teacher, "teacher") ||
+    !supervisor ||
+    !hasPersonRole(supervisor, "supervisor")
+  )
+    throw new ApiError("INVALID_STAFF");
+}
 export async function saveEntity(
   ownerId: string,
   entity: Entity,
@@ -35,6 +58,14 @@ export async function saveEntity(
     const parsed = personSchema.parse(input);
     if (old && parsed.kind !== old.kind)
       throw new ApiError("PERSON_KIND_IMMUTABLE");
+    if (parsed.alsoSupervisor && parsed.kind !== "teacher")
+      throw new ApiError("VALIDATION_ERROR", 422);
+    if (
+      parsed.alsoSupervisor === false &&
+      old?.alsoSupervisor === true &&
+      (await c.classes.countDocuments({ supervisorId: id }))
+    )
+      throw new ApiError("PERSON_HAS_SUPERVISION", 409);
     if (
       !parsed.active &&
       (await c.classes.countDocuments({
@@ -46,21 +77,7 @@ export async function saveEntity(
     data = parsed;
   } else if (entity === "classes") {
     const parsed = classSchema.parse(input);
-    const [teacher, supervisor] = await Promise.all([
-      c.people.findOne({
-        _id: parsed.teacherId,
-        kind: "teacher",
-        active: true,
-        archivedAt: null,
-      }),
-      c.people.findOne({
-        _id: parsed.supervisorId,
-        kind: "supervisor",
-        active: true,
-        archivedAt: null,
-      }),
-    ]);
-    if (!teacher || !supervisor) throw new ApiError("INVALID_STAFF");
+    await validateClassStaff(c, parsed.teacherId, parsed.supervisorId);
     const history = old?.assignments ?? [];
     if (old && !history.length && old.startedOn)
       history.push({
@@ -205,14 +222,8 @@ export async function archiveEntity(
     const schoolClass = await c.classes.findOne({ _id: row.classId });
     if (schoolClass?.archivedAt) throw new ApiError("RESTORE_CLASS_FIRST", 409);
   }
-  if (entity === "classes" && action === "restore") {
-    const active = await c.people.countDocuments({
-      _id: { $in: [row.teacherId, row.supervisorId] },
-      active: true,
-      archivedAt: null,
-    });
-    if (active !== 2) throw new ApiError("INVALID_STAFF");
-  }
+  if (entity === "classes" && action === "restore")
+    await validateClassStaff(c, row.teacherId, row.supervisorId);
   if (action === "delete") {
     const inherited =
       entity === "reports" &&

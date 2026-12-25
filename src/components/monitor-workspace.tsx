@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { dateKey, monthBounds, shiftDate, weekStart } from "@/lib/dates";
+import { reportCoverage } from "@/lib/analytics";
 import { displayDate, displayTime, num } from "@/lib/client";
 import type { MessageKey } from "@/lib/i18n";
 import type {
@@ -15,7 +16,6 @@ import { useI18n } from "./providers";
 import { Appearance, Shell } from "./shell";
 import { Button, Empty, IconButton, Modal } from "./ui";
 import { EyeIcon, RefreshIcon, SearchIcon } from "./icons";
-import { PeriodPicker } from "./date-controls";
 import { Metrics } from "./dashboard";
 import {
   AnalyticsView,
@@ -43,7 +43,8 @@ export function MonitorWorkspace({
   view: requestedView,
   reports,
   period,
-  onPeriod,
+  periodControl,
+  periodChanging,
   refresh,
   refreshing,
   error,
@@ -53,7 +54,8 @@ export function MonitorWorkspace({
   view: string;
   reports: Report[];
   period: string;
-  onPeriod: (period: string) => void;
+  periodControl: ReactNode;
+  periodChanging: boolean;
   refresh: () => void;
   refreshing: boolean;
   error: string;
@@ -69,15 +71,16 @@ export function MonitorWorkspace({
     record: Editable;
   } | null>(null);
   const props = { data, query, open: noEdit, act: noEdit };
+  const today = dateKey(new Date(), data.settings.timezone);
   const current = weekStart(
-    dateKey(new Date(), data.settings.timezone),
+    today,
     data.settings.weekStartsOn,
   );
   const eligible = data.classes.filter(
     (c) =>
       !c.archivedAt &&
       c.startedOn &&
-      c.startedOn <= dateKey(new Date(), data.settings.timezone),
+      c.startedOn <= today,
   );
   const pending = eligible.filter(
     (c) =>
@@ -89,6 +92,9 @@ export function MonitorWorkspace({
     Boolean(
       r.archivedAt || data.classes.find((c) => c._id === r.classId)?.archivedAt,
     );
+  const coverage = view === "dashboard" ?
+    reportCoverage(data.classes, reports, data.ranges ?? [bounds], today, data.settings.weekStartsOn)
+    : null;
   return (
     <Shell
       monitor
@@ -119,7 +125,7 @@ export function MonitorWorkspace({
           <div className="page-actions">
             {["dashboard", "reports", "analytics", "archive"].includes(
               view,
-            ) && <PeriodPicker period={period} onChange={onPeriod} />}
+            ) && periodControl}
             <IconButton
               label={t("refresh")}
               disabled={refreshing}
@@ -148,7 +154,8 @@ export function MonitorWorkspace({
             </div>
           </div>
         )}
-        {view === "dashboard" && (
+        {periodChanging && !error && <p role="status" className="panel-caption">{t("loading")}</p>}
+        {view === "dashboard" && !periodChanging && coverage && (
           <>
             <Metrics data={data} reports={reports} />
             <p className="panel-caption">{t("monitorPeriodHint")}</p>
@@ -191,6 +198,11 @@ export function MonitorWorkspace({
                 )}
               </section>
               <section className="monitor-section monitor-week">
+                <h2>{t("selectedPeriodReports")}</h2>
+                <div className="monitor-coverage">
+                  <strong>{num(coverage.submitted, locale)}</strong>
+                  <span> / {num(coverage.expected, locale)}</span>
+                </div>
                 <h2>{t("reportStatus")}</h2>
                 <p className="muted small">
                   {displayDate(current, locale)} —{" "}
@@ -231,7 +243,7 @@ export function MonitorWorkspace({
           </>
         )}
         {view === "classes" && <ClassesView {...props} />}
-        {view === "reports" && (
+        {view === "reports" && !periodChanging && (
           <>
             <ReportsView {...props} reports={reports} />
             {data.legacyCount > 0 && (
@@ -401,7 +413,7 @@ function MonitorDetails({
     const p = record as Person;
     title = p.name;
     facts = [
-      [t("person"), t(p.kind === "teacher" ? "teacher" : "supervisor")],
+      [t("person"), p.alsoSupervisor ? `${t("teacher")} · ${t("supervisor")}` : t(p.kind)],
       [t("phone"), p.phone],
       [t("email"), p.email],
       [t("status"), t(p.active ? "active" : "inactive")],

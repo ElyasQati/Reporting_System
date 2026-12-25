@@ -7,6 +7,7 @@ const count = z.coerce.number().int().min(0).max(100000);
 const optionalProfileText = z.string().trim().max(150).optional();
 export const personSchema = z.object({
   kind: z.enum(["teacher", "supervisor"]),
+  alsoSupervisor: z.boolean().optional(),
   name,
   phone: z.string().trim().max(40).default(""),
   email: z.union([z.email(), z.literal("")]).default(""),

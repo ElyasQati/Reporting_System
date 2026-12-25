@@ -47,6 +47,10 @@ export function closedWeeks(settings: Settings, now = new Date()) {
   );
 }
 export type Calendar = "persian" | "gregory";
+export type DateRange = { from: string; to: string };
+export type PeriodSelection = Record<string, number[] | null>;
+export const minimumReportYear = (calendar: Calendar) =>
+  calendar === "persian" ? 1400 : 2021;
 export function calendarParts(day: string, calendar: Calendar) {
   const parts = new Intl.DateTimeFormat(`en-US-u-ca-${calendar}`, {
     year: "numeric",
@@ -95,4 +99,64 @@ export function monthBounds(period: string, calendar: Calendar = "gregory") {
       calendar,
     ),
   };
+}
+
+export function monthWeeks(period: string, calendar: Calendar, firstDay: number) {
+  const bounds = monthBounds(period, calendar);
+  const weeks: DateRange[] = [];
+  for (let start = weekStart(bounds.from, firstDay); start < bounds.to; start = shiftDate(start, 7)) {
+    const end = shiftDate(start, 7);
+    weeks.push({
+      from: start < bounds.from ? bounds.from : start,
+      to: end > bounds.to ? bounds.to : end,
+    });
+  }
+  return weeks;
+}
+
+export function mergeDateRanges(ranges: DateRange[]): DateRange[] {
+  const merged: DateRange[] = [];
+  for (const range of [...ranges].sort((a, b) => a.from.localeCompare(b.from))) {
+    const previous = merged.at(-1);
+    if (!previous || range.from > previous.to) merged.push({ ...range });
+    else if (range.to > previous.to) previous.to = range.to;
+  }
+  return merged;
+}
+
+export function selectedDateRanges(selection: PeriodSelection, calendar: Calendar, firstDay: number) {
+  return mergeDateRanges(
+    Object.entries(selection).flatMap(([month, indices]) =>
+      indices === null ? [monthBounds(month, calendar)] :
+        monthWeeks(month, calendar, firstDay).filter((_, i) => indices.includes(i)),
+    ),
+  );
+}
+
+export function rangeWeeks(ranges: DateRange[], firstDay: number) {
+  const weeks = new Set<string>();
+  for (const range of ranges)
+    for (let week = weekStart(range.from, firstDay); week < range.to; week = shiftDate(week, 7))
+      weeks.add(week);
+  return [...weeks].sort();
+}
+
+export function inDateRanges(date: string | null, ranges: DateRange[]) {
+  return date !== null && ranges.some(({ from, to }) => date >= from && date < to);
+}
+
+export function encodeDateRanges(ranges: DateRange[]) {
+  return ranges.map(({ from, to }) => `${from}/${to}`).join(",");
+}
+
+export function decodeDateRanges(value: string): DateRange[] | null {
+  if (!value || value.length > 8000) return null;
+  const ranges: DateRange[] = [];
+  for (const part of value.split(",")) {
+    const [from, to, extra] = part.split("/");
+    if (!from || !to || extra !== undefined || !validDate(from) || !validDate(to) || from >= to)
+      return null;
+    ranges.push({ from, to });
+  }
+  return mergeDateRanges(ranges);
 }

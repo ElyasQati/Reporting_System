@@ -42,12 +42,14 @@ export function num(
   value: number | null | undefined,
   locale: Locale,
   decimals = 0,
+  useGrouping = true,
 ) {
   return value == null
     ? "—"
     : new Intl.NumberFormat(locale === "fa" ? "fa-AF" : "en-US", {
         maximumFractionDigits: decimals,
         minimumFractionDigits: decimals,
+        useGrouping,
       }).format(value);
 }
 export function displayDate(

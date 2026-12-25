@@ -1,5 +1,6 @@
 "use client";
 import { displayDate, num } from "@/lib/client";
+import { shiftDate } from "@/lib/dates";
 import { useI18n } from "./providers";
 import { useEffect, useRef, useState } from "react";
 export function AttendanceChart({
@@ -27,12 +28,14 @@ export function AttendanceChart({
     left + (i * (width - left - right)) / Math.max(1, points.length - 1);
   const y = (v: number) => top + ((100 - v) * (height - top - bottom)) / 100;
   const segments: string[] = [];
+  const tickStep = Math.max(1, Math.ceil((points.length - 1) / Math.max(1, Math.floor((width - left - right) / 110))));
   let segment = "";
   points.forEach((p, i) => {
-    if (p.attendance === null) {
+    if (p.attendance === null || (i > 0 && shiftDate(points[i - 1].week, 7) !== p.week)) {
       if (segment) segments.push(segment);
       segment = "";
-    } else {
+    }
+    if (p.attendance !== null) {
       segment += `${segment ? " L" : "M"}${x(i)},${y(p.attendance)}`;
     }
   });
@@ -82,11 +85,8 @@ export function AttendanceChart({
                 </title>
               </circle>
             )}
-            {(width < 480
-              ? i === 0 ||
-                i === Math.floor((points.length - 1) / 2) ||
-                i === points.length - 1
-              : i % 2 === 0 || i === points.length - 1) && (
+            {(i === 0 || i === points.length - 1 ||
+              (i % tickStep === 0 && points.length - 1 - i >= tickStep / 2)) && (
               <text
                 x={x(i)}
                 y={height - 8}

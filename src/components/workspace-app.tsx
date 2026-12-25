@@ -1,7 +1,10 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { calendarParts, dateKey, monthBounds } from "@/lib/dates";
+import {
+  calendarParts, dateKey, encodeDateRanges, inDateRanges, monthBounds,
+  selectedDateRanges, type PeriodSelection,
+} from "@/lib/dates";
 import { errorText, type MessageKey } from "@/lib/i18n";
 import { request, RequestError } from "@/lib/client";
 import type { Workspace } from "@/lib/types";
@@ -12,6 +15,7 @@ import { Button, Confirm, Empty, IconButton } from "./ui";
 import { PlusIcon, RefreshIcon, SearchIcon } from "./icons";
 import { EntityForm, type Editor, type Entity } from "./entity-form";
 import { PeriodPicker } from "./date-controls";
+import { ReportPeriodPicker } from "./report-period-picker";
 import { Dashboard } from "./dashboard";
 import {
   AnalyticsView,
@@ -46,6 +50,12 @@ export function WorkspaceApp({ view }: { view: string }) {
     return `${p.year}-${String(p.month).padStart(2, "0")}`;
   });
   const [data, setData] = useState<Workspace | null>(null);
+  const [reportSelection, setReportSelection] = useState<PeriodSelection>(() => ({ [period]: null }));
+  const multiPeriod = view === "dashboard" || view === "reports";
+  const firstDay = data?.settings.weekStartsOn ?? 5;
+  const rangeQuery = useMemo(() => multiPeriod
+    ? encodeDateRanges(selectedDateRanges(reportSelection, calendar, firstDay))
+    : "", [multiPeriod, reportSelection, calendar, firstDay]);
   const [status, setStatus] = useState<"loading" | "login" | "ready" | "error">(
     "loading",
   );
@@ -67,7 +77,7 @@ export function WorkspaceApp({ view }: { view: string }) {
     const controller = new AbortController();
     pendingRequest.current = controller;
     return request<Workspace>(
-      `/api/workspace?calendar=${calendar}&period=${period}`,
+      `/api/workspace?calendar=${calendar}&period=${period}${rangeQuery ? `&ranges=${rangeQuery}` : ""}`,
       { signal: controller.signal },
     )
       .then((result) => {
@@ -95,7 +105,7 @@ export function WorkspaceApp({ view }: { view: string }) {
       .finally(() => {
         if (!controller.signal.aborted) setRefreshing(false);
       });
-  }, [calendar, period, locale]);
+  }, [calendar, period, locale, rangeQuery]);
   useEffect(() => {
     void load();
     const controller = pendingRequest.current;
@@ -215,15 +225,36 @@ export function WorkspaceApp({ view }: { view: string }) {
       </div>
     );
   const range = monthBounds(period, calendar);
+  const ranges = multiPeriod && data.ranges ? data.ranges : [range];
+  const periodChanging = multiPeriod && encodeDateRanges(ranges) !== rangeQuery;
+  const periodControl = multiPeriod ? (
+    <ReportPeriodPicker
+      selection={reportSelection}
+      calendar={calendar}
+      firstDay={firstDay}
+      timezone={data.settings.timezone}
+      onChange={(next) => {
+        setReportSelection(next);
+        if (error) {
+          setError("");
+          if (encodeDateRanges(selectedDateRanges(next, calendar, firstDay)) === rangeQuery)
+            void load();
+        }
+      }}
+    />
+  ) : (
+    <PeriodPicker period={period} onChange={(value) => {
+      setRefreshing(true);
+      setPeriod(value);
+    }} />
+  );
   const isArchived = (r: Workspace["reports"][number]) =>
     Boolean(
       r.archivedAt || data.classes.find((c) => c._id === r.classId)?.archivedAt,
     );
   const periodReports = data.reports.filter(
     (r) =>
-      r.reportDate &&
-      r.reportDate >= range.from &&
-      r.reportDate < range.to &&
+      inDateRanges(r.reportDate, ranges) &&
       !isArchived(r),
   );
   const reports = legacy
@@ -236,10 +267,8 @@ export function WorkspaceApp({ view }: { view: string }) {
         view={view}
         reports={periodReports}
         period={period}
-        onPeriod={(value) => {
-          setRefreshing(true);
-          setPeriod(value);
-        }}
+        periodControl={periodControl}
+        periodChanging={periodChanging}
         refresh={() => {
           setRefreshing(true);
           void load();
@@ -292,15 +321,7 @@ export function WorkspaceApp({ view }: { view: string }) {
           <p>{t(descriptions[view])}</p>
         </div>
         <div className="page-actions">
-          {periodVisible && (
-            <PeriodPicker
-              period={period}
-              onChange={(value) => {
-                setRefreshing(true);
-                setPeriod(value);
-              }}
-            />
-          )}
+          {periodVisible && periodControl}
           <IconButton
             label={t("refresh")}
             disabled={refreshing}
@@ -367,13 +388,14 @@ export function WorkspaceApp({ view }: { view: string }) {
           <span className="freshness">{t("refreshed")}</span>
         </div>
       )}
-      {view === "dashboard" && (
-        <Dashboard data={data} reports={periodReports} open={open} />
+      {periodChanging && !error && <p role="status" className="panel-caption">{t("loading")}</p>}
+      {view === "dashboard" && !periodChanging && (
+        <Dashboard data={data} reports={periodReports} ranges={ranges} open={open} />
       )}
       {view === "classes" && (
         <ClassesView data={data} query={query} open={open} act={act} />
       )}
-      {view === "reports" && (
+      {view === "reports" && (!periodChanging || legacy) && (
         <ReportsView
           data={data}
           reports={reports}
