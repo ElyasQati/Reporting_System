@@ -13,6 +13,12 @@ export interface Person extends Base {
   phone: string;
   email: string;
   active: boolean;
+  province?: string;
+  educationLevel?: string;
+  studyBook?: string;
+  ownTeacherName?: string;
+  ownSupervisorName?: string;
+  studyDuration?: string;
 }
 export interface SchoolClass extends Base {
   number: string;

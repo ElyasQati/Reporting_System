@@ -4,12 +4,19 @@ const name = z.string().trim().min(1).max(150);
 const id = z.uuid();
 const date = z.string().refine(validDate, "INVALID_DATE");
 const count = z.coerce.number().int().min(0).max(100000);
+const optionalProfileText = z.string().trim().max(150).optional();
 export const personSchema = z.object({
   kind: z.enum(["teacher", "supervisor"]),
   name,
   phone: z.string().trim().max(40).default(""),
   email: z.union([z.email(), z.literal("")]).default(""),
   active: z.boolean().default(true),
+  province: optionalProfileText,
+  educationLevel: optionalProfileText,
+  studyBook: optionalProfileText,
+  ownTeacherName: optionalProfileText,
+  ownSupervisorName: optionalProfileText,
+  studyDuration: optionalProfileText,
 });
 export const classSchema = z
   .object({

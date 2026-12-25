@@ -13,6 +13,7 @@ import {
   EditIcon,
   EyeIcon,
   FolderIcon,
+  SearchIcon,
   TrashIcon,
 } from "./icons";
 import type { Editable, Editor, Entity } from "./entity-form";
@@ -573,6 +574,16 @@ export function ReportsView({
     </>
   );
 }
+function normalizeProvince(value: string) {
+  return value
+    .normalize("NFKC")
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 export function PeopleView({
   data,
   kind,
@@ -588,12 +599,17 @@ export function PeopleView({
 }) {
   const { t, locale } = useI18n();
   const [detail, setDetail] = useState<PersonStats | null>(null);
+  const [provinceFilter, setProvinceFilter] = useState("");
+  const provinceQuery =
+    kind === "teacher" ? normalizeProvince(provinceFilter) : "";
   const rows = rankPeople(
     data.people.filter(
       (p) =>
         p.kind === kind &&
         !p.archivedAt &&
-        p.name.toLowerCase().includes(query.toLowerCase()),
+        p.name.toLowerCase().includes(query.toLowerCase()) &&
+        (!provinceQuery ||
+          normalizeProvince(p.province ?? "").includes(provinceQuery)),
     ),
     data.classes,
     data.reports,
@@ -601,8 +617,22 @@ export function PeopleView({
   );
   return (
     <>
+      {kind === "teacher" && (
+        <div className="filter-row">
+          <div className="search-field">
+            <SearchIcon />
+            <input
+              type="search"
+              aria-label={t("filterByProvince")}
+              placeholder={t("filterByProvince")}
+              value={provinceFilter}
+              onChange={(event) => setProvinceFilter(event.target.value)}
+            />
+          </div>
+        </div>
+      )}
       <div className="directory-summary">
-        <span>
+        <span role="status">
           {num(rows.length, locale)}{" "}
           {t(kind === "teacher" ? "teachers" : "supervisors")}
         </span>
@@ -628,6 +658,7 @@ export function PeopleView({
                   <th className="numeric">{t("rank")}</th>
                 )}
                 <th>{t("person")}</th>
+                {kind === "teacher" && <th>{t("province")}</th>}
                 <th className="numeric">{t("classCount")}</th>
                 <th className="numeric">{t("students")}</th>
                 <th className="numeric">{t("onTime")}</th>
@@ -662,6 +693,7 @@ export function PeopleView({
                       {!r.person.active && <Pill>{t("inactive")}</Pill>}
                     </div>
                   </td>
+                  {kind === "teacher" && <td>{r.person.province || "—"}</td>}
                   <td className="numeric">{num(r.classes, locale)}</td>
                   <td className="numeric">{num(r.students, locale)}</td>
                   <td className="numeric">

@@ -27,6 +27,12 @@ const snapshot: BackupSnapshot = {
       phone: "0700000000",
       email: "teacher@example.test",
       active: true,
+      province: "کابل",
+      educationLevel: "لیسانس",
+      studyBook: "اکسیر اندیشه‌ها",
+      ownTeacherName: "استاد نمونه",
+      ownSupervisorName: "نگران نمونه",
+      studyDuration: "۲ سال",
     },
     {
       ...base,
@@ -131,6 +137,13 @@ describe("Excel workspace backups", () => {
       new Date("1899-12-30T14:30:00Z"),
     );
     expect(classes.getCell("H7").numFmt).toBe("h:mm AM/PM");
+    const teachers = workbook.getWorksheet("اساتید")!;
+    expect(teachers.getCell("I6").value).toBe("ولایت");
+    expect(teachers.getCell("I7").value).toBe("کابل");
+    expect(teachers.getCell("N7").value).toBe("۲ سال");
+    expect(
+      workbook.getWorksheet("نگران‌های صنف")!.getCell("I7").value,
+    ).toBeNull();
     for (const sheet of workbook.worksheets.filter(
       (s) => s.state === "visible",
     )) {

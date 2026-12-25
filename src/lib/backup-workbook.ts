@@ -310,6 +310,12 @@ export function buildBackupWorkbook(data: BackupSnapshot, locale: Locale) {
         col(t.status, 20),
         col(t.archive, 18),
         ...metadata,
+        col(t.province, 22),
+        col(t.educationLevel, 22),
+        col(t.studyBook, 34),
+        col(t.ownTeacherName, 30),
+        col(t.ownSupervisorName, 30),
+        col(t.studyDuration, 22),
       ],
       data.people
         .filter((p) => p.kind === kind)
@@ -320,6 +326,12 @@ export function buildBackupWorkbook(data: BackupSnapshot, locale: Locale) {
           p.active ? t.active : t.inactive,
           status(p.archivedAt),
           ...meta(p),
+          p.province ?? null,
+          p.educationLevel ?? null,
+          p.studyBook ?? null,
+          p.ownTeacherName ?? null,
+          p.ownSupervisorName ?? null,
+          p.studyDuration ?? null,
         ]),
     );
   }

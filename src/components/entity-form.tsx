@@ -62,6 +62,12 @@ export function EntityForm({
     phone: old.phone ?? "",
     email: old.email ?? "",
     active: old.active ?? true,
+    province: old.province,
+    educationLevel: old.educationLevel,
+    studyBook: old.studyBook,
+    ownTeacherName: old.ownTeacherName,
+    ownSupervisorName: old.ownSupervisorName,
+    studyDuration: old.studyDuration,
     pages: old.pages ?? 100,
     topics: old.topics ?? ([] as Topic[]),
     classId: old.classId ?? editor.classId ?? "",
@@ -123,13 +129,26 @@ export function EntityForm({
       setBusy(false);
     }
   };
-  const text = (key: "name" | "number" | "location" | "phone" | "email") => (
+  const text = (
+    key:
+      | "name"
+      | "number"
+      | "location"
+      | "phone"
+      | "email"
+      | "province"
+      | "educationLevel"
+      | "studyBook"
+      | "ownTeacherName"
+      | "ownSupervisorName"
+      | "studyDuration",
+  ) => (
     <input
-      required={!["phone", "email"].includes(key)}
+      required={key === "name" || key === "number" || key === "location"}
       aria-invalid={invalid.includes(key)}
-      value={form[key]}
-      type={key === "email" ? "email" : "text"}
-      maxLength={key === "number" ? 30 : 150}
+      value={form[key] ?? ""}
+      type={key === "email" ? "email" : key === "phone" ? "tel" : "text"}
+      maxLength={key === "number" ? 30 : key === "phone" ? 40 : 150}
       onChange={(e) => update(key, e.target.value)}
     />
   );
@@ -196,8 +215,8 @@ export function EntityForm({
         <div className="form-grid">
           {entity === "people" && (
             <>
-              <Field label={t("name")}>{text("name")}</Field>
-              <Field label={t("phone")}>{text("phone")}</Field>
+              <Field label={t("personName")}>{text("name")}</Field>
+              <Field label={t("whatsappNumber")}>{text("phone")}</Field>
               <Field label={t("email")}>{text("email")}</Field>
               <Field label={t("status")}>
                 <select
@@ -209,6 +228,20 @@ export function EntityForm({
                   <option value="active">{t("active")}</option>
                   <option value="inactive">{t("inactive")}</option>
                 </select>
+              </Field>
+              <Field label={t("province")}>{text("province")}</Field>
+              <Field label={t("educationLevel")}>
+                {text("educationLevel")}
+              </Field>
+              <Field label={t("studyBook")}>{text("studyBook")}</Field>
+              <Field label={t("ownTeacherName")}>
+                {text("ownTeacherName")}
+              </Field>
+              <Field label={t("ownSupervisorName")}>
+                {text("ownSupervisorName")}
+              </Field>
+              <Field label={t("studyDuration")}>
+                {text("studyDuration")}
               </Field>
             </>
           )}

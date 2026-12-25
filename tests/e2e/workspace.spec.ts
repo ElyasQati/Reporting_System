@@ -2,6 +2,7 @@ import { loginPage, resetCooldown, ADMIN_EMAIL } from "./email-helpers";
 import { test, expect } from "@playwright/test";
 import { dateKey, shiftDate, weekStart } from "../../src/lib/dates";
 import { readBackupWorkbook } from "../../src/lib/backup-workbook";
+import type { Workspace } from "../../src/lib/types";
 const origin = "http://localhost:3100";
 test("Authentication, bilingual forms, weekly uniqueness, archive and theme", async ({
   page,
@@ -129,6 +130,75 @@ test("Authentication, bilingual forms, weekly uniqueness, archive and theme", as
   await expect(
     page.getByRole("heading", { name: "نگران‌های صنف", exact: true }),
   ).toBeVisible();
+  const studyProfile = {
+    "درجهٔ تحصیل": "لیسانس",
+    "کتاب مورد مطالعه (نصاب)": "اکسیر اندیشه‌ها",
+    "اسم استادش": "استاد نمونه",
+    "اسم نگرانش": "نگران نمونه",
+    "مدت شرکت در درس‌ها": "۲ سال و ۳ ماه",
+  };
+  const dialog = page.getByRole("dialog");
+  await page
+    .getByRole("row", { name: /نگران کریمی/ })
+    .getByRole("button", { name: "ویرایش", exact: true })
+    .click();
+  await expect(dialog.getByLabel("اسم و تخلص", { exact: true })).toHaveValue(
+    "نگران کریمی",
+  );
+  await expect(dialog.getByLabel("نمبر فعال وتساپ")).toHaveValue(
+    "0700000002",
+  );
+  const supervisorProfile = { ولایت: "هرات", ...studyProfile };
+  for (const [label, value] of Object.entries(supervisorProfile)) {
+    const field = dialog.getByLabel(label, { exact: true });
+    await expect(field).toBeEmpty();
+    await field.fill(value);
+  }
+  await dialog
+    .getByRole("button", { name: "ذخیرهٔ تغییرات", exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole("link", { name: "اساتید", exact: true }).click();
+  await page.getByRole("button", { name: "افزودن استاد", exact: true }).click();
+  await dialog.getByLabel("اسم و تخلص", { exact: true }).fill("استاد محمدی");
+  await dialog.getByLabel("نمبر فعال وتساپ").fill("0700000003");
+  const teacherProfile = { ولایت: "كابل", ...studyProfile };
+  for (const [label, value] of Object.entries(teacherProfile))
+    await dialog.getByLabel(label, { exact: true }).fill(value);
+  await dialog.getByRole("button", { name: "ثبت", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const provinceFilter = page.getByLabel("فیلتر بر اساس ولایت");
+  await provinceFilter.fill("کابل");
+  await expect(page.getByRole("row", { name: /استاد محمدی/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /استاد احمدی/ })).toHaveCount(0);
+  await expect(page.getByText("۱ اساتید", { exact: true })).toBeVisible();
+  await provinceFilter.clear();
+  await expect(page.getByRole("row", { name: /استاد احمدی/ })).toBeVisible();
+
+  const staff: Workspace = await (await api.get("/api/workspace")).json();
+  const savedProfile = {
+    educationLevel: "لیسانس",
+    studyBook: "اکسیر اندیشه‌ها",
+    ownTeacherName: "استاد نمونه",
+    ownSupervisorName: "نگران نمونه",
+    studyDuration: "۲ سال و ۳ ماه",
+  };
+  expect(staff.people.find((p) => p._id === supervisor)).toMatchObject({
+    ...savedProfile,
+    province: "هرات",
+    name: "نگران کریمی",
+    phone: "0700000002",
+  });
+  expect(staff.people.find((p) => p.name === "استاد محمدی")).toMatchObject({
+    ...savedProfile,
+    province: "كابل",
+    phone: "0700000003",
+  });
+  expect(staff.people.find((p) => p._id === teacher)).not.toHaveProperty(
+    "province",
+  );
   await page.getByRole("button", { name: "تم تاریک", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.getByRole("link", { name: "نمای کلی", exact: true }).click();
