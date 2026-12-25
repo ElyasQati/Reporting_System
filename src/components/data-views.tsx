@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { displayDate, displayTime, num } from "@/lib/client";
 import { attendance, rankPeople } from "@/lib/analytics";
 import { deadline } from "@/lib/dates";
+import { weekdayKeys } from "@/lib/i18n";
 import { hasPersonRole } from "@/lib/people";
 import type { Curriculum, PersonStats, Report, Workspace } from "@/lib/types";
 import { useI18n } from "./providers";
@@ -226,6 +227,7 @@ export function ClassesView({
                   <td className="schedule-cell">
                     <span>{displayTime(c.startTime, locale)}</span>
                     <small>{displayTime(c.endTime, locale)}</small>
+                    <small>{c.lessonDay == null ? t("lessonDayUnset") : t(weekdayKeys[c.lessonDay])}</small>
                   </td>
                   <td>
                     <RowActions
@@ -487,9 +489,9 @@ export function ReportsView({
             </thead>
             <tbody>
               {rows.slice(pageIndex * 12, (pageIndex + 1) * 12).map((r) => {
-                const inherited = Boolean(
-                  data.classes.find((c) => c._id === r.classId)?.archivedAt,
-                );
+                const classroom = data.classes.find((c) => c._id === r.classId);
+                const inherited = Boolean(classroom?.archivedAt);
+                const day = r.lessonDay ?? classroom?.lessonDay;
                 const late =
                   r.weekStart &&
                   new Date(r.submittedAt) >
@@ -499,6 +501,7 @@ export function ReportsView({
                     <td>
                       <strong>{r.className}</strong>
                       <small>{r.teacherName}</small>
+                      {day != null && <small>{t("lessonDay")} · {t(weekdayKeys[day])}</small>}
                     </td>
                     <td>
                       {displayDate(r.reportDate, locale)}

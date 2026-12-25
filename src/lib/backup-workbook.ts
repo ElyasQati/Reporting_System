@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { createHash } from "node:crypto";
-import { en, fa } from "./i18n";
+import { en, fa, weekdayKeys } from "./i18n";
 import { defaultSettings } from "./dates";
 import { ApiError } from "./errors";
 import { hasPersonRole } from "./people";
@@ -285,6 +285,7 @@ export function buildBackupWorkbook(data: BackupSnapshot, locale: Locale) {
       col(t.status, 18),
       col(label("زمان‌بندی سابق", "Legacy schedule"), 30),
       ...metadata,
+      col(t.lessonDay, 20),
     ],
     data.classes.map((c) => [
       c.number,
@@ -299,6 +300,7 @@ export function buildBackupWorkbook(data: BackupSnapshot, locale: Locale) {
       status(c.archivedAt),
       c.legacySchedule ?? null,
       ...meta(c),
+      c.lessonDay == null ? null : t[weekdayKeys[c.lessonDay]],
     ]),
   );
   for (const kind of ["teacher", "supervisor"] as const) {
@@ -390,6 +392,7 @@ export function buildBackupWorkbook(data: BackupSnapshot, locale: Locale) {
       col(t.status, 18),
       col(label("ماه سابق", "Legacy month")),
       ...metadata,
+      col(t.lessonDay, 20),
     ],
     data.reports.map((r) => {
       const book = books.get(r.curriculumId);
@@ -413,6 +416,7 @@ export function buildBackupWorkbook(data: BackupSnapshot, locale: Locale) {
         status(r.archivedAt),
         r.legacy?.month ?? null,
         ...meta(r),
+        r.lessonDay == null ? null : t[weekdayKeys[r.lessonDay]],
       ];
     }),
   );
@@ -461,8 +465,10 @@ export function buildBackupWorkbook(data: BackupSnapshot, locale: Locale) {
     ],
   ).getCell("B11").numFmt = "h:mm AM/PM";
 
-  // Excel cells are limited to 32,767 characters. Chunk without splitting surrogate pairs.
-  const raw = JSON.stringify(data);
+  // ExcelJS parses XML in fixed-width chunks, which can bisect a surrogate pair.
+  const raw = JSON.stringify(data).replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, (pair) =>
+    `\\u${pair.charCodeAt(0).toString(16)}\\u${pair.charCodeAt(1).toString(16)}`,
+  );
   if (Buffer.byteLength(raw) > BACKUP_MAX_BYTES)
     throw new ApiError("PAYLOAD_TOO_LARGE", 413);
   const internal = workbook.addWorksheet(snapshotSheet, {
@@ -471,11 +477,8 @@ export function buildBackupWorkbook(data: BackupSnapshot, locale: Locale) {
   internal.getCell("A1").value = signature;
   internal.getCell("B1").value = createHash("sha256").update(raw).digest("hex");
   let row = 2;
-  for (let start = 0; start < raw.length;) {
-    let end = Math.min(start + 20000, raw.length);
-    if (end < raw.length && /[\uD800-\uDBFF]/.test(raw[end - 1])) end--;
-    internal.getCell(row++, 1).value = raw.slice(start, end);
-    start = end;
+  for (let start = 0; start < raw.length; start += 20000) {
+    internal.getCell(row++, 1).value = raw.slice(start, start + 20000);
   }
   return workbook;
 }

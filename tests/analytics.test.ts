@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { attendance, rankPeople, reportCoverage, summarize } from "../src/lib/analytics";
+import { attendance, rankPeople, summarize } from "../src/lib/analytics";
 import { defaultSettings } from "../src/lib/dates";
 import { hasPersonRole } from "../src/lib/people";
+import { reportingStatus } from "../src/lib/report-schedule";
 import type { Person, Report, SchoolClass } from "../src/lib/types";
 const base = {
   _id: "",
@@ -146,10 +147,30 @@ describe("Attendance and supervisor scoring", () => {
     expect(rankPeople([teacher], classes, reports, defaultSettings, now, { weeks, role: "supervisor" })[0]).toMatchObject({
       classes: 1, expected: 1, reports: 1,
     });
-    expect(reportCoverage(classes, reports, [
+    expect(reportingStatus(classes, reports, [
       { from: "2026-10-16", to: "2026-10-18" },
       { from: "2026-10-20", to: "2026-10-23" },
       { from: "2027-01-01", to: "2027-01-08" },
-    ], "2026-10-30", 5)).toEqual({ submitted: 2, expected: 2 });
+    ], "2026-10-30", 5)).toEqual({ submitted: 2, expected: 2, missing: [] });
+  });
+
+  it("lists classes once when their scheduled day arrives and ignores reports already sent for that week", () => {
+    const monday = { ...schoolClass("monday", "A"), lessonDay: 1 };
+    const tuesday = { ...schoolClass("tuesday", "B"), lessonDay: 2 };
+    const friday = { ...schoolClass("friday", "A"), lessonDay: 5 };
+    const classes = [monday, tuesday, friday];
+    const ranges = [{ from: "2026-10-23", to: "2026-10-30" }];
+    const sent = report("sent", friday._id, "A", "2026-10-23");
+    expect(reportingStatus(classes, [sent], ranges, "2026-10-25", 5)).toEqual({
+      expected: 1, submitted: 1, missing: [],
+    });
+    const status = reportingStatus(classes, [sent], ranges, "2026-10-26", 5);
+    expect(status.missing).toEqual([
+      { classroom: monday, week: "2026-10-23", date: "2026-10-26" },
+    ]);
+    const mondayReport = { ...report("m", monday._id, "A", "2026-10-23"), reportDate: "2026-10-25" };
+    expect(reportingStatus(classes, [mondayReport], [
+      { from: "2026-10-26", to: "2026-10-27" },
+    ], "2026-10-26", 5)).toEqual({ expected: 1, submitted: 1, missing: [] });
   });
 });

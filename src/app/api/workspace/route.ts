@@ -2,7 +2,7 @@ import { publicUser, workspaceOwner } from "@/lib/access";
 import { NextResponse } from "next/server";
 import { api, ApiError } from "@/lib/http";
 import { workspaceCollections, initialSettings } from "@/lib/workspace";
-import { calendarParts, closedWeeks, dateKey, decodeDateRanges, monthBounds } from "@/lib/dates";
+import { calendarParts, closedWeeks, dateKey, decodeDateRanges, monthBounds, weekStart } from "@/lib/dates";
 export const GET = api(async (request, user) => {
   const ownerId = workspaceOwner(user);
   const c = await workspaceCollections(ownerId);
@@ -29,6 +29,9 @@ export const GET = api(async (request, user) => {
       .find({
         $or: [
           ...ranges.map(({ from, to }) => ({ reportDate: { $gte: from, $lt: to } })),
+          ...ranges.map(({ from, to }) => ({
+            weekStart: { $gte: weekStart(from, settings.weekStartsOn), $lt: to },
+          })),
           { weekStart: { $gte: closedWeeks(settings)[0] } },
           { reportDate: null },
         ],

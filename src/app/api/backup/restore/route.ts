@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import {
   classSchema,
   curriculumSchema,
+  lessonDaySchema,
   personSchema,
   settingsSchema,
 } from "@/lib/validation";
@@ -32,6 +33,7 @@ const report = z
     totalStudents: z.number().int().min(0),
     present: z.number().int().min(0),
     reportDate: z.string().refine(validDate).nullable(),
+    lessonDay: lessonDaySchema.optional(),
     weekStart: z.string().refine(validDate).nullable(),
     submittedAt: z.union([z.iso.datetime(), z.literal("")]),
     teacherId: z.uuid(),

@@ -1,5 +1,5 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   classSchema,
@@ -7,9 +7,10 @@ import {
   personSchema,
   reportSchema,
 } from "@/lib/validation";
-import { dateKey } from "@/lib/dates";
-import { errorText } from "@/lib/i18n";
+import { dateKey, weekStart } from "@/lib/dates";
+import { errorText, weekdayKeys } from "@/lib/i18n";
 import { hasPersonRole } from "@/lib/people";
+import { nextTopicId, type PreviousLesson } from "@/lib/report-schedule";
 import { num, request, RequestError } from "@/lib/client";
 import type {
   Curriculum,
@@ -30,6 +31,7 @@ export interface Editor {
   record?: Editable;
   kind?: "teacher" | "supervisor";
   classId?: string;
+  reportDate?: string;
 }
 export function EntityForm({
   editor,
@@ -53,6 +55,7 @@ export function EntityForm({
     teacherId: old.teacherId ?? "",
     supervisorId: old.supervisorId ?? "",
     location: old.location ?? "",
+    lessonDay: (record ? old.lessonDay : data.settings.weekStartsOn) as SchoolClass["lessonDay"],
     startTime: old.startTime ?? "08:00",
     endTime: old.endTime ?? "09:00",
     startedOn:
@@ -73,9 +76,9 @@ export function EntityForm({
     pages: old.pages ?? 100,
     topics: old.topics ?? ([] as Topic[]),
     classId: old.classId ?? editor.classId ?? "",
-    curriculumId: old.curriculumId ?? "",
-    topicIds: old.topicIds ?? ([] as string[]),
-    lesson: old.lesson ?? "",
+    curriculumId: old.curriculumId,
+    topicIds: old.topicIds,
+    lesson: old.lesson,
     totalStudents:
       old.totalStudents ??
       data.classes.find((c) => c._id === editor.classId)?.studentCount ??
@@ -83,11 +86,41 @@ export function EntityForm({
     present: old.present ?? 0,
     reportDate:
       old.reportDate ??
-      (record ? "" : dateKey(new Date(), data.settings.timezone)),
+      (record ? "" : editor.reportDate ?? dateKey(new Date(), data.settings.timezone)),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [invalid, setInvalid] = useState<string[]>([]);
+  const [previous, setPrevious] = useState<{ key: string; lesson: PreviousLesson | null }>();
+  const reportWeek = entity === "reports" && !record && form.classId && form.reportDate
+    ? weekStart(form.reportDate, data.settings.weekStartsOn)
+    : "";
+  const previousKey = `${form.classId}|${reportWeek}`;
+  useEffect(() => {
+    if (!reportWeek) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ classId: form.classId, before: reportWeek });
+    void request<{ previous: PreviousLesson | null }>(`/api/reports/previous?${params}`, {
+      signal: controller.signal,
+    }).then((result) => {
+      if (!controller.signal.aborted) setPrevious({ key: previousKey, lesson: result.previous });
+    }).catch(() => {
+      // A report can still be entered manually when the previous one is unavailable.
+    });
+    return () => controller.abort();
+  }, [form.classId, reportWeek, previousKey]);
+
+  const previousLesson = previous?.key === previousKey ? previous.lesson : undefined;
+  const previousBook = data.curricula.find((c) => c._id === previousLesson?.curriculumId && !c.archivedAt);
+  const curriculumId = form.curriculumId ?? previousBook?._id ?? "";
+  const curriculum = data.curricula.find((c) => c._id === curriculumId);
+  const suggestedTopic = !record && curriculum && previousLesson !== undefined
+    ? nextTopicId(curriculum, previousLesson)
+    : undefined;
+  const topicIds = form.topicIds ?? (suggestedTopic ? [suggestedTopic] : []);
+  const topicSummary = curriculum?.topics.filter((t) => topicIds.includes(t.id)).map((t) => t.title).join("، ") ?? "";
+  const lesson = form.lesson ?? topicSummary;
+  const reportClass = data.classes.find((c) => c._id === form.classId);
   const update = <K extends keyof typeof form>(
     key: K,
     value: (typeof form)[K],
@@ -104,7 +137,9 @@ export function EntityForm({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
-    const parsed = schema.safeParse(form);
+    const parsed = schema.safeParse(entity === "reports"
+      ? { ...form, curriculumId, topicIds, lesson }
+      : form);
     if (!parsed.success) {
       setInvalid(parsed.error.issues.map((i) => String(i.path[0])));
       setError(errorText("VALIDATION_ERROR", locale));
@@ -206,7 +241,6 @@ export function EntityForm({
               ? "addSupervisor"
               : "addTeacher",
   );
-  const curriculum = data.curricula.find((c) => c._id === form.curriculumId);
   return (
     <Modal
       title={title}
@@ -268,6 +302,16 @@ export function EntityForm({
               </Field>
               <Field label={t("location")}>{text("location")}</Field>
               <Field label={t("studentCount")}>{count("studentCount")}</Field>
+              <Field label={t("lessonDay")}>
+                <select
+                  aria-label={t("lessonDay")}
+                  value={form.lessonDay ?? ""}
+                  onChange={(e) => update("lessonDay", e.target.value === "" ? null : Number(e.target.value))}
+                >
+                  <option value="">{t("lessonDayUnset")}</option>
+                  {weekdayKeys.map((key, day) => <option key={key} value={day}>{t(key)}</option>)}
+                </select>
+              </Field>
               <TimeField
                 label={t("startTime")}
                 value={form.startTime}
@@ -384,9 +428,10 @@ export function EntityForm({
           )}
           {entity === "reports" && (
             <>
-              <Field label={t("class")}>
+              <Field label={t("class")} hint={reportClass?.lessonDay != null ? `${t("lessonDay")} · ${t(weekdayKeys[reportClass.lessonDay])}` : undefined}>
                 <select
                   required
+                  aria-label={t("class")}
                   value={form.classId}
                   aria-invalid={invalid.includes("classId")}
                   onChange={(e) => {
@@ -398,6 +443,8 @@ export function EntityForm({
                       classId: e.target.value,
                       totalStudents: c?.studentCount ?? 0,
                       present: Math.min(f.present, c?.studentCount ?? 0),
+                      topicIds: record ? f.topicIds : undefined,
+                      lesson: f.lesson === topicSummary ? undefined : f.lesson,
                     }));
                   }}
                 >
@@ -420,12 +467,14 @@ export function EntityForm({
               <Field label={t("curriculum")}>
                 <select
                   required
-                  value={form.curriculumId}
+                  aria-label={t("curriculum")}
+                  value={curriculumId}
                   onChange={(e) =>
                     setForm((f) => ({
                       ...f,
                       curriculumId: e.target.value,
-                      topicIds: [],
+                      topicIds: record ? [] : undefined,
+                      lesson: f.lesson === topicSummary ? undefined : f.lesson,
                     }))
                   }
                 >
@@ -449,6 +498,9 @@ export function EntityForm({
               {curriculum && (
                 <fieldset className="form-full topic-options">
                   <legend className="field-label">{t("topics")}</legend>
+                  {suggestedTopic && form.topicIds === undefined && previousLesson?.curriculumId === curriculum._id && (
+                    <p className="muted small">{t("nextTopicHint")}</p>
+                  )}
                   {!curriculum.topics.length ? (
                     <p className="muted">{t("noTopics")}</p>
                   ) : (
@@ -456,25 +508,15 @@ export function EntityForm({
                       <label key={topic.id}>
                         <input
                           type="checkbox"
-                          checked={form.topicIds.includes(topic.id)}
+                          checked={topicIds.includes(topic.id)}
                           onChange={(e) => {
                             const ids = e.target.checked
-                              ? [...form.topicIds, topic.id]
-                              : form.topicIds.filter((v) => v !== topic.id);
+                              ? [...topicIds, topic.id]
+                              : topicIds.filter((v) => v !== topic.id);
                             setForm((f) => ({
                               ...f,
                               topicIds: ids,
-                              lesson:
-                                !f.lesson ||
-                                curriculum.topics
-                                  .filter((t) => f.topicIds.includes(t.id))
-                                  .map((t) => t.title)
-                                  .join("، ") === f.lesson
-                                  ? curriculum.topics
-                                      .filter((t) => ids.includes(t.id))
-                                      .map((t) => t.title)
-                                      .join("، ")
-                                  : f.lesson,
+                              lesson: !f.lesson || f.lesson === topicSummary ? undefined : f.lesson,
                             }));
                           }}
                         />
@@ -492,7 +534,7 @@ export function EntityForm({
               )}
               <Field label={t("lesson")}>
                 <textarea
-                  value={form.lesson}
+                  value={lesson}
                   maxLength={2000}
                   required
                   aria-invalid={invalid.includes("lesson")}

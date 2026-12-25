@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
-import { attendance, rankPeople, reportCoverage, summarize } from "@/lib/analytics";
+import { attendance, rankPeople, summarize } from "@/lib/analytics";
 import { hasPersonRole } from "@/lib/people";
+import { weekdayKeys } from "@/lib/i18n";
+import { reportingStatus } from "@/lib/report-schedule";
 import {
   dateKey,
   deadline,
@@ -15,6 +17,7 @@ import { useI18n } from "./providers";
 import { AttendanceChart } from "./charts";
 import { Button, Empty, Pill } from "./ui";
 import type { Editor } from "./entity-form";
+import { MissingReports } from "./missing-reports";
 export function Metrics({
   data,
   reports,
@@ -67,24 +70,11 @@ export function Dashboard({
   open: (editor: Editor) => void;
 }) {
   const { t, locale } = useI18n();
-  const activeClasses = data.classes.filter((c) => !c.archivedAt);
   const now = new Date();
   const today = dateKey(now, data.settings.timezone);
   const current = weekStart(
     today,
     data.settings.weekStartsOn,
-  );
-  const eligible = activeClasses.filter(
-    (c) => c.startedOn && c.startedOn <= today,
-  );
-  const currentReports = data.reports.filter(
-    (r) =>
-      !r.archivedAt &&
-      r.weekStart === current &&
-      eligible.some((c) => c._id === r.classId),
-  );
-  const pending = eligible.filter(
-    (c) => !currentReports.some((r) => r.classId === c._id),
   );
   const weeks = rangeWeeks(ranges, data.settings.weekStartsOn);
   const reportsByWeek = new Map<string, Report[]>();
@@ -98,7 +88,7 @@ export function Dashboard({
     week,
     attendance: attendance(reportsByWeek.get(week) ?? []),
   }));
-  const coverage = reportCoverage(activeClasses, reports, ranges, today, data.settings.weekStartsOn);
+  const coverage = reportingStatus(data.classes, data.reports, ranges, today, data.settings.weekStartsOn);
   const includesCurrent = weeks.includes(current);
   const ranking = rankPeople(
     data.people.filter((p) => hasPersonRole(p, "supervisor") && !p.archivedAt),
@@ -178,25 +168,6 @@ export function Dashboard({
               ).format(due)}
             </strong>
           </div>
-          <p className="coverage-note">
-            {t(
-              !eligible.length
-                ? "noAssignedClasses"
-                : pending.length
-                  ? "insight"
-                  : "noMissing",
-            )}
-          </p>
-          {pending.slice(0, 2).map((c) => (
-            <button
-              className="missing-class"
-              key={c._id}
-              onClick={() => open({ entity: "reports", classId: c._id })}
-            >
-              <span>{c.name}</span>
-              <span>{t("addReport")} →</span>
-            </button>
-          ))}
           </>}
         </section>
         <section className="panel recent-panel">
@@ -230,6 +201,10 @@ export function Dashboard({
                       <td>
                         <strong>{r.className}</strong>
                         <small>{r.supervisorName}</small>
+                        {(() => {
+                          const day = r.lessonDay ?? data.classes.find((c) => c._id === r.classId)?.lessonDay;
+                          return day != null ? <small>{t(weekdayKeys[day])}</small> : null;
+                        })()}
                       </td>
                       <td>{displayDate(r.reportDate, locale)}</td>
                       <td className="numeric">
@@ -303,6 +278,7 @@ export function Dashboard({
           )}
         </section>
       </div>
+      <MissingReports missing={coverage.missing} people={data.people} open={open} />
       <p className="statistics-note">
         {t("enrollmentsHint")} {t("attendanceHint")}
       </p>

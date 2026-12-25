@@ -117,6 +117,78 @@ body {
   font-feature-settings: "ss01";
   font-variant-numeric: tabular-nums;
 }
+.install-prompt {
+  position: fixed;
+  z-index: 60;
+  inset-inline-end: 20px;
+  inset-block-end: max(20px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  width: min(380px, calc(100vw - 40px));
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px #0003;
+}
+.install-prompt img {
+  border-radius: 10px;
+}
+.install-copy p {
+  margin: 3px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.missing-reports {
+  margin-block: 16px 24px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.missing-reports .section-heading {
+  margin: 0;
+}
+.missing-count {
+  font-weight: 700;
+}
+.has-missing-reports {
+  border-color: var(--negative);
+}
+.has-missing-reports h2,
+.has-missing-reports .missing-count {
+  color: var(--negative);
+}
+.missing-reports ul {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.missing-reports li {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(100px, auto) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--negative);
+  border-radius: 6px;
+  background: var(--negative-bg);
+}
+.missing-reports li small {
+  display: block;
+  color: var(--muted);
+}
+.missing-reports > .button {
+  margin-block-start: 10px;
+}
+@media (max-width: 520px) {
+  .missing-reports li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
 button,
 input,
 select,

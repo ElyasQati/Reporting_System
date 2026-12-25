@@ -62,6 +62,10 @@ export function calendarParts(day: string, calendar: Calendar) {
     Number(parts.find((p) => p.type === type)?.value);
   return { year: read("year"), month: read("month"), day: read("day") };
 }
+export function periodKey(day: string, calendar: Calendar) {
+  const { year, month } = calendarParts(day, calendar);
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
 export function calendarDate(
   year: number,
   month: number,
@@ -102,14 +106,15 @@ export function monthBounds(period: string, calendar: Calendar = "gregory") {
 }
 
 export function monthWeeks(period: string, calendar: Calendar, firstDay: number) {
-  const bounds = monthBounds(period, calendar);
+  const { from, to } = monthBounds(period, calendar);
   const weeks: DateRange[] = [];
-  for (let start = weekStart(bounds.from, firstDay); start < bounds.to; start = shiftDate(start, 7)) {
+  let start = weekStart(from, firstDay);
+  if (start < from) start = shiftDate(start, 7);
+  // A reporting week belongs to the month where it starts, even if it ends in the next month.
+  while (start < to) {
     const end = shiftDate(start, 7);
-    weeks.push({
-      from: start < bounds.from ? bounds.from : start,
-      to: end > bounds.to ? bounds.to : end,
-    });
+    weeks.push({ from: start, to: end });
+    start = end;
   }
   return weeks;
 }
@@ -126,10 +131,10 @@ export function mergeDateRanges(ranges: DateRange[]): DateRange[] {
 
 export function selectedDateRanges(selection: PeriodSelection, calendar: Calendar, firstDay: number) {
   return mergeDateRanges(
-    Object.entries(selection).flatMap(([month, indices]) =>
-      indices === null ? [monthBounds(month, calendar)] :
-        monthWeeks(month, calendar, firstDay).filter((_, i) => indices.includes(i)),
-    ),
+    Object.entries(selection).flatMap(([month, indices]) => {
+      const weeks = monthWeeks(month, calendar, firstDay);
+      return indices === null ? weeks : weeks.filter((_, i) => indices.includes(i));
+    }),
   );
 }
 

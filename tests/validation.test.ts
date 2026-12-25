@@ -1,13 +1,40 @@
 import { describe, it, expect } from "vitest";
 import {
+  classSchema,
   curriculumSchema,
   reportSchema,
   settingsSchema,
 } from "../src/lib/validation";
 import { defaultSettings } from "../src/lib/dates";
 import { parseLegacySql } from "../src/lib/legacy-sql";
+import { nextTopicId } from "../src/lib/report-schedule";
 const id = "84356d43-a2b5-4f63-8a82-9a2bd38cb28f";
 describe("Domain input validation", () => {
+  it("accepts old classes and editable class days from Sunday through Saturday", () => {
+    const data = {
+      number: "1", name: "Class", teacherId: id, supervisorId: id,
+      location: "Kabul", startTime: "08:00", endTime: "09:00",
+      studentCount: 12, startedOn: "2026-10-23",
+    };
+    expect(classSchema.parse(data)).not.toHaveProperty("lessonDay");
+    expect(classSchema.parse({ ...data, lessonDay: 0 }).lessonDay).toBe(0);
+    expect(classSchema.parse({ ...data, lessonDay: null }).lessonDay).toBeNull();
+    expect(classSchema.safeParse({ ...data, lessonDay: 7 }).success).toBe(false);
+  });
+
+  it("advances one topic after the last studied topic without wrapping the book", () => {
+    const book = {
+      _id: "book", createdAt: "", updatedAt: "", archivedAt: null,
+      name: "Book", pages: 30,
+      topics: ["one", "two", "three"].map((id, i) => ({
+        id, title: id, startPage: i * 10 + 1, endPage: (i + 1) * 10,
+      })),
+    };
+    expect(nextTopicId(book, { curriculumId: "book", topicIds: ["one"] })).toBe("two");
+    expect(nextTopicId(book, { curriculumId: "book", topicIds: ["two", "one"] })).toBe("three");
+    expect(nextTopicId(book, { curriculumId: "book", topicIds: ["three"] })).toBeUndefined();
+    expect(nextTopicId(book, { curriculumId: "other", topicIds: ["three"] })).toBe("one");
+  });
   it("accepts a fully absent class and rejects impossible or fractional counts", () => {
     const data = {
       classId: id,

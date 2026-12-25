@@ -1,11 +1,12 @@
 import ExcelJS from "exceljs";
 import { displayDate, num } from "./client";
 import { monthBounds, shiftDate } from "./dates";
-import { en, fa } from "./i18n";
+import { en, fa, weekdayKeys } from "./i18n";
 import type { Locale, Report, Workspace } from "./types";
 
 interface ReportExportOptions {
-  data: Pick<Workspace, "curricula" | "settings" | "period" | "ranges">;
+  data: Pick<Workspace, "curricula" | "settings" | "period" | "ranges"> &
+    Partial<Pick<Workspace, "classes">>;
   reports: Report[];
   locale: Locale;
   archived?: boolean;
@@ -65,7 +66,7 @@ export function buildReportWorkbook({
       },
     },
   });
-  const widths = [25, 20, 18, 18, 18, 30, 55];
+  const widths = [25, 20, 18, 18, 18, 30, 55, 18];
   sheet.columns = widths.map((width) => ({ width }));
   const font = { name: "Arial", size: 11, color: { argb: colors.ink } };
   const alignment: Partial<ExcelJS.Alignment> = {
@@ -81,7 +82,7 @@ export function buildReportWorkbook({
     right: { style: "thin", color: { argb: colors.border } },
   };
   const heading = (row: number, value: string, height: number) => {
-    sheet.mergeCells(row, 1, row, 7);
+    sheet.mergeCells(row, 1, row, widths.length);
     const cell = sheet.getCell(row, 1);
     cell.value = value;
     cell.font = font;
@@ -139,6 +140,7 @@ export function buildReportWorkbook({
     text.absent,
     text.curriculum,
     text.lesson,
+    text.lessonDay,
   ];
   header.height = 34;
   header.eachCell((cell) => {
@@ -159,7 +161,9 @@ export function buildReportWorkbook({
   const curricula = new Map(
     data.curricula.map((book) => [book._id, book.name]),
   );
+  const classDays = new Map(data.classes?.map((c) => [c._id, c.lessonDay]));
   reports.forEach((report, index) => {
+    const day = report.lessonDay ?? classDays.get(report.classId);
     const values = [
       report.className,
       report.reportDate ? new Date(`${report.reportDate}T00:00:00Z`) : "—",
@@ -168,6 +172,7 @@ export function buildReportWorkbook({
       report.totalStudents - report.present,
       curricula.get(report.curriculumId) ?? "—",
       report.lesson,
+      day == null ? "—" : text[weekdayKeys[day]],
     ];
     const row = sheet.getRow(index + 8);
     row.values = values;
@@ -208,7 +213,7 @@ export function buildReportWorkbook({
     };
   });
   if (reports.length) {
-    sheet.autoFilter = { from: "A7", to: `G${reports.length + 7}` };
+    sheet.autoFilter = { from: "A7", to: `H${reports.length + 7}` };
   } else {
     const empty = heading(8, text.noReports, 36);
     empty.font = { ...font, color: { argb: colors.muted } };
@@ -218,7 +223,7 @@ export function buildReportWorkbook({
   const totalRow = Math.max(8, lastDataRow) + 1;
   const total = sheet.getRow(totalRow);
   total.getCell(1).value = text.summary;
-  for (let column = 1; column <= 7; column++) {
+  for (let column = 1; column <= widths.length; column++) {
     const cell = total.getCell(column);
     cell.font = { ...font, bold: true };
     cell.alignment = {
@@ -253,7 +258,7 @@ export function buildReportWorkbook({
     }
   }
   total.height = 32;
-  sheet.pageSetup.printArea = `A1:G${totalRow}`;
+  sheet.pageSetup.printArea = `A1:H${totalRow}`;
   sheet.pageSetup.printTitlesRow = "1:7";
   sheet.headerFooter.oddFooter = "&C&P / &N";
   return workbook;

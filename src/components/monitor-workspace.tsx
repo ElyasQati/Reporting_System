@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { dateKey, monthBounds, shiftDate, weekStart } from "@/lib/dates";
-import { reportCoverage } from "@/lib/analytics";
+import { dateKey, monthBounds } from "@/lib/dates";
+import { reportingStatus } from "@/lib/report-schedule";
+import { MissingReports } from "./missing-reports";
 import { displayDate, displayTime, num } from "@/lib/client";
-import type { MessageKey } from "@/lib/i18n";
+import { weekdayKeys, type MessageKey } from "@/lib/i18n";
 import type {
   Curriculum,
   Person,
@@ -72,28 +73,12 @@ export function MonitorWorkspace({
   } | null>(null);
   const props = { data, query, open: noEdit, act: noEdit };
   const today = dateKey(new Date(), data.settings.timezone);
-  const current = weekStart(
-    today,
-    data.settings.weekStartsOn,
-  );
-  const eligible = data.classes.filter(
-    (c) =>
-      !c.archivedAt &&
-      c.startedOn &&
-      c.startedOn <= today,
-  );
-  const pending = eligible.filter(
-    (c) =>
-      !data.reports.some(
-        (r) => !r.archivedAt && r.classId === c._id && r.weekStart === current,
-      ),
-  );
   const isArchived = (r: Report) =>
     Boolean(
       r.archivedAt || data.classes.find((c) => c._id === r.classId)?.archivedAt,
     );
-  const coverage = view === "dashboard" ?
-    reportCoverage(data.classes, reports, data.ranges ?? [bounds], today, data.settings.weekStartsOn)
+  const coverage = view === "dashboard" || view === "reports" ?
+    reportingStatus(data.classes, data.reports, data.ranges ?? [bounds], today, data.settings.weekStartsOn)
     : null;
   return (
     <Shell
@@ -203,36 +188,9 @@ export function MonitorWorkspace({
                   <strong>{num(coverage.submitted, locale)}</strong>
                   <span> / {num(coverage.expected, locale)}</span>
                 </div>
-                <h2>{t("reportStatus")}</h2>
-                <p className="muted small">
-                  {displayDate(current, locale)} —{" "}
-                  {displayDate(shiftDate(current, 6), locale)}
-                </p>
-                <div className="monitor-coverage">
-                  <strong>
-                    {num(eligible.length - pending.length, locale)}
-                  </strong>
-                  <span>
-                    / {num(eligible.length, locale)} {t("classes")}
-                  </span>
-                </div>
-                <p>
-                  {t(
-                    pending.length
-                      ? "monitorPending"
-                      : eligible.length
-                        ? "noMissing"
-                        : "noAssignedClasses",
-                  )}
-                </p>
-                <ul>
-                  {pending.slice(0, 5).map((schoolClass) => (
-                    <li key={schoolClass._id}>{schoolClass.name}</li>
-                  ))}
-                </ul>
-                <Link href={`/${locale}/classes`}>{t("viewAll")} →</Link>
               </section>
             </div>
+            <MissingReports missing={coverage.missing} people={data.people} />
             <section className="monitor-section">
               <div className="section-heading">
                 <h2>{t("classes")}</h2>
@@ -245,6 +203,7 @@ export function MonitorWorkspace({
         {view === "classes" && <ClassesView {...props} />}
         {view === "reports" && !periodChanging && (
           <>
+            {coverage && <MissingReports missing={coverage.missing} people={data.people} />}
             <ReportsView {...props} reports={reports} />
             {data.legacyCount > 0 && (
               <details className="monitor-legacy">
@@ -368,6 +327,7 @@ function MonitorDetails({
       [t("teacher"), person(c.teacherId)],
       [t("supervisor"), person(c.supervisorId)],
       [t("location"), c.location],
+      [t("lessonDay"), c.lessonDay == null ? t("lessonDayUnset") : t(weekdayKeys[c.lessonDay])],
       [t("students"), num(c.studentCount, locale)],
       [
         t("schedule"),
@@ -378,6 +338,7 @@ function MonitorDetails({
   } else if (entity === "reports") {
     const r = record as Report;
     title = r.className;
+    const day = r.lessonDay ?? data.classes.find((c) => c._id === r.classId)?.lessonDay;
     const book = data.curricula.find((c) => c._id === r.curriculumId);
     const submitted = r.submittedAt
       ? new Intl.DateTimeFormat(
@@ -392,6 +353,7 @@ function MonitorDetails({
       : "—";
     facts = [
       [t("reportDate"), displayDate(r.reportDate, locale)],
+      [t("lessonDay"), day == null ? t("lessonDayUnset") : t(weekdayKeys[day])],
       [t("week"), displayDate(r.weekStart, locale)],
       [t("submittedAt"), submitted],
       [t("teacher"), r.teacherName],

@@ -160,6 +160,9 @@ export async function saveEntity(
     data = {
       ...parsed,
       weekStart: weekStart(parsed.reportDate, settings.weekStartsOn),
+      ...(!old?.weekStart && schoolClass.lessonDay != null && {
+        lessonDay: schoolClass.lessonDay,
+      }),
       submittedAt: old?.submittedAt ?? new Date().toISOString(),
       className: old?.className ?? schoolClass.name,
       teacherId: old?.teacherId ?? assignment.teacherId,

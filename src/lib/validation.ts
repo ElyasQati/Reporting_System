@@ -5,6 +5,7 @@ const id = z.uuid();
 const date = z.string().refine(validDate, "INVALID_DATE");
 const count = z.coerce.number().int().min(0).max(100000);
 const optionalProfileText = z.string().trim().max(150).optional();
+export const lessonDaySchema = z.number().int().min(0).max(6);
 export const personSchema = z.object({
   kind: z.enum(["teacher", "supervisor"]),
   alsoSupervisor: z.boolean().optional(),
@@ -26,6 +27,7 @@ export const classSchema = z
     teacherId: id,
     supervisorId: id,
     location: name,
+    lessonDay: lessonDaySchema.nullable().optional(),
     startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     endTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     studentCount: count,

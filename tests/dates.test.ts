@@ -11,8 +11,10 @@ import {
   inDateRanges,
   monthBounds,
   monthWeeks,
+  periodKey,
   rangeWeeks,
   selectedDateRanges,
+  shiftDate,
   weekStart,
 } from "../src/lib/dates";
 describe("Reporting calendar", () => {
@@ -70,22 +72,42 @@ describe("Reporting calendar", () => {
     );
     expect(ranges).toHaveLength(3);
     expect(decodeDateRanges(encodeDateRanges(ranges))).toEqual(ranges);
-    expect(inDateRanges(monthBounds("1405-10", "persian").from, ranges)).toBe(true);
-    expect(inDateRanges(monthBounds("1405-11", "persian").from, ranges)).toBe(false);
-    expect(inDateRanges(monthBounds("1406-01", "persian").from, ranges)).toBe(true);
+    expect(inDateRanges(calendarDate(1405, 10, 4, "persian"), ranges)).toBe(true);
+    expect(inDateRanges(calendarDate(1405, 11, 2, "persian"), ranges)).toBe(false);
+    expect(inDateRanges(monthWeeks("1406-01", "persian", 5)[0].from, ranges)).toBe(true);
     expect(inDateRanges(ranges[0].to, ranges)).toBe(false);
     expect(decodeDateRanges("2026-02-30/2026-03-02")).toBeNull();
     expect(decodeDateRanges("2026-03-02/2026-03-01")).toBeNull();
   });
 
-  it("counts a reporting week shared by two selected months only once", () => {
+  it("assigns a week crossing a month boundary to the month of its Friday", () => {
     const june = monthWeeks("2026-06", "gregory", 5);
     const july = monthWeeks("2026-07", "gregory", 5);
     const ranges = [june.at(-1)!, july[0]];
     expect(ranges).toEqual([
-      { from: "2026-06-26", to: "2026-07-01" },
-      { from: "2026-07-01", to: "2026-07-03" },
+      { from: "2026-06-26", to: "2026-07-03" },
+      { from: "2026-07-03", to: "2026-07-10" },
     ]);
-    expect(rangeWeeks(ranges, 5)).toEqual(["2026-06-26"]);
+    expect(rangeWeeks(ranges, 5)).toEqual(["2026-06-26", "2026-07-03"]);
+    expect(selectedDateRanges({ "2026-06": null }, "gregory", 5)).toEqual([
+      { from: "2026-06-05", to: "2026-07-03" },
+    ]);
+  });
+
+  it("lists 4–10 Jadi as one week and carries the last Dalu week into Hoot", () => {
+    const jadi = monthWeeks("1405-10", "persian", 5);
+    const dalu = monthWeeks("1405-11", "persian", 5);
+    expect(jadi[0].from).toBe(calendarDate(1405, 10, 4, "persian"));
+    expect(shiftDate(jadi[0].to, -1)).toBe(calendarDate(1405, 10, 10, "persian"));
+    expect(jadi.at(-1)?.to).toBe(dalu[0].from);
+    expect(dalu).toHaveLength(5);
+    expect(dalu[0].from).toBe(calendarDate(1405, 11, 2, "persian"));
+    expect(shiftDate(dalu.at(-1)!.to, -1)).toBe(calendarDate(1405, 12, 6, "persian"));
+    for (const range of [...jadi, ...dalu]) {
+      expect(weekStart(range.from, 5)).toBe(range.from);
+      expect(shiftDate(range.from, 7)).toBe(range.to);
+    }
+    expect(periodKey(weekStart(calendarDate(1405, 11, 1, "persian"), 5), "persian"))
+      .toBe("1405-10");
   });
 });

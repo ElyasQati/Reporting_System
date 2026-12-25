@@ -26,6 +26,7 @@ const report: Report = {
   totalStudents: 45,
   present: 30,
   reportDate: "2026-10-23",
+  lessonDay: 1,
   weekStart: "2026-10-23",
   submittedAt: "2026-10-23T10:00:00Z",
   teacherId: "teacher",
@@ -68,6 +69,7 @@ describe("formatted report exports", () => {
     expect(sheet.getCell("B9").value).toBe("—");
     expect(sheet.getCell("A9").type).toBe(ExcelJS.ValueType.String);
     expect(sheet.getCell("G8").value).toBe(report.lesson);
+    expect(sheet.getCell("H8").value).toBe("دوشنبه");
     expect(sheet.getCell("F8").value).toBe("اکسیر اندیشه‌ها");
     expect(sheet.getCell("C10").value).toEqual({
       formula: "SUM(C8:C9)",

@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
-  calendarParts, dateKey, encodeDateRanges, inDateRanges, monthBounds,
-  selectedDateRanges, type PeriodSelection,
+  dateKey, encodeDateRanges, inDateRanges, monthBounds, periodKey,
+  selectedDateRanges, weekStart, type PeriodSelection,
 } from "@/lib/dates";
 import { errorText, type MessageKey } from "@/lib/i18n";
 import { request, RequestError } from "@/lib/client";
@@ -16,6 +16,8 @@ import { PlusIcon, RefreshIcon, SearchIcon } from "./icons";
 import { EntityForm, type Editor, type Entity } from "./entity-form";
 import { PeriodPicker } from "./date-controls";
 import { ReportPeriodPicker } from "./report-period-picker";
+import { reportingStatus } from "@/lib/report-schedule";
+import { MissingReports } from "./missing-reports";
 import { Dashboard } from "./dashboard";
 import {
   AnalyticsView,
@@ -45,17 +47,23 @@ const descriptions: Record<string, MessageKey> = {
 export function WorkspaceApp({ view }: { view: string }) {
   const { locale, t } = useI18n();
   const calendar = locale === "fa" ? "persian" : "gregory";
-  const [period, setPeriod] = useState(() => {
-    const p = calendarParts(dateKey(new Date()), calendar);
-    return `${p.year}-${String(p.month).padStart(2, "0")}`;
-  });
+  const [period, setPeriod] = useState(() => periodKey(dateKey(new Date()), calendar));
   const [data, setData] = useState<Workspace | null>(null);
-  const [reportSelection, setReportSelection] = useState<PeriodSelection>(() => ({ [period]: null }));
+  const [pickedReportSelection, setReportSelection] = useState<PeriodSelection | null>(null);
   const multiPeriod = view === "dashboard" || view === "reports";
   const firstDay = data?.settings.weekStartsOn ?? 5;
-  const rangeQuery = useMemo(() => multiPeriod
-    ? encodeDateRanges(selectedDateRanges(reportSelection, calendar, firstDay))
-    : "", [multiPeriod, reportSelection, calendar, firstDay]);
+  const today = dateKey(new Date(), data?.settings.timezone);
+  const { reportSelection, rangeQuery } = useMemo(() => {
+    const selection = pickedReportSelection ?? {
+      [periodKey(weekStart(today, firstDay), calendar)]: null,
+    };
+    return {
+      reportSelection: selection,
+      rangeQuery: multiPeriod
+        ? encodeDateRanges(selectedDateRanges(selection, calendar, firstDay))
+        : "",
+    };
+  }, [pickedReportSelection, today, firstDay, calendar, multiPeriod]);
   const [status, setStatus] = useState<"loading" | "login" | "ready" | "error">(
     "loading",
   );
@@ -254,7 +262,8 @@ export function WorkspaceApp({ view }: { view: string }) {
     );
   const periodReports = data.reports.filter(
     (r) =>
-      inDateRanges(r.reportDate, ranges) &&
+      r.reportDate &&
+      inDateRanges(multiPeriod ? r.weekStart ?? r.reportDate : r.reportDate, ranges) &&
       !isArchived(r),
   );
   const reports = legacy
@@ -396,13 +405,14 @@ export function WorkspaceApp({ view }: { view: string }) {
         <ClassesView data={data} query={query} open={open} act={act} />
       )}
       {view === "reports" && (!periodChanging || legacy) && (
-        <ReportsView
-          data={data}
-          reports={reports}
-          query={query}
-          open={open}
-          act={act}
-        />
+        <>
+          {!legacy && <MissingReports
+            missing={reportingStatus(data.classes, data.reports, ranges, today, firstDay).missing}
+            people={data.people}
+            open={open}
+          />}
+          <ReportsView data={data} reports={reports} query={query} open={open} act={act} />
+        </>
       )}
       {view === "curricula" && (
         <CurriculaView data={data} query={query} open={open} act={act} />

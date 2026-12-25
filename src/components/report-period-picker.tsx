@@ -57,7 +57,9 @@ export function ReportPeriodPicker({
   const { locale, t } = useI18n();
   const today = calendarParts(dateKey(new Date(), timezone), calendar);
   const [draft, setDraft] = useState<PeriodSelection | null>(null);
-  const [expandedYear, setExpandedYear] = useState<number | null>(today.year);
+  const [expandedYear, setExpandedYear] = useState<number | null>(
+    () => Number(Object.keys(selection)[0]?.slice(0, 4)) || today.year,
+  );
   const [expandedMonth, setExpandedMonth] = useState<string | null>(null);
   const months = monthNames(locale);
   const selectedMonths = Object.keys(selection);
@@ -173,7 +175,7 @@ export function ReportPeriodPicker({
                                     return (
                                       <PeriodCheckbox
                                         key={from}
-                                        label={`${t("weekNumber")} ${num(index + 1, locale)} · ${displayDate(from, locale, { year: undefined })} – ${displayDate(shiftDate(to, -1), locale, { year: undefined })}`}
+                                        label={`${t("weekNumber")} ${num(index + 1, locale)} · ${displayDate(from, locale, { year: undefined, weekday: "long" })} – ${displayDate(shiftDate(to, -1), locale, { year: undefined, weekday: "long" })}`}
                                         full={indices.includes(index)}
                                         onChange={(checked) => {
                                           const next = { ...draft };

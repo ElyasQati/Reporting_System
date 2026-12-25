@@ -29,6 +29,7 @@ export interface SchoolClass extends Base {
   teacherId: string;
   supervisorId: string;
   location: string;
+  lessonDay?: number | null;
   startTime: string | null;
   endTime: string | null;
   legacySchedule?: string;
@@ -59,6 +60,7 @@ export interface Report extends Base {
   totalStudents: number;
   present: number;
   reportDate: string | null;
+  lessonDay?: number;
   weekStart: string | null;
   submittedAt: string;
   teacherId: string;
